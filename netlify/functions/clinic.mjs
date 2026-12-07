@@ -7,7 +7,8 @@ const backend = hostedClinic({ assetsRoot: pathToFileURL(process.cwd() + sep) })
 
 export const config = {
   path: ['/', '/account', '/healthz', '/api/:endpoint', '/styles.css', '/clinic.css', '/app.mjs',
-    '/activity.mjs', '/fixtures.mjs', '/account.mjs', '/clinic-client.mjs', '/manrope-latin.woff2', '/manrope-OFL.txt'],
+    '/activity.mjs', '/fixtures.mjs', '/account.mjs', '/clinic-client.mjs', '/manrope-latin.woff2', '/manrope-OFL.txt',
+    '/brand/clintempo-wordmark.png', '/brand/clintempo-favicon.png'],
 };
 
 export default async function clinic(request, context) {

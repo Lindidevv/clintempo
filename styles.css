@@ -69,11 +69,8 @@ small { font-size: 0.79rem; }
 
 .mast { background: var(--chrome); color: var(--surface); border-bottom: 1px solid var(--chrome-line); }
 .mast-inner { min-height: 4.5rem; max-width: 96rem; padding: 0 2rem; margin: auto; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 1rem; }
-.brand { display: inline-flex; width: fit-content; gap: 0.65rem; align-items: center; font-size: 1.25rem; font-weight: 700; letter-spacing: -0.025em; min-height: 2.75rem; }
-.brand small { color: var(--chrome-muted); font-weight: 600; letter-spacing: 0; }
-.brand-divider { width: 1px; height: 1.1rem; background: var(--chrome-line); }
-.brand-mark { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: var(--control-r); background: #c1efd8; color: var(--accent-strong); }
-.brand-mark svg { width: 1.35rem; height: 1.35rem; }
+.brand { display: inline-flex; width: fit-content; align-items: center; min-height: 2.75rem; }
+.brand-logo { display: block; width: 8.875rem; height: auto; filter: brightness(0) invert(1); }
 .mast nav { display: flex; flex-wrap: wrap; gap: 0.25rem; }
 .mast nav :is(a, button) { display: flex; align-items: center; min-height: 2.75rem; padding: 0 0.8rem; color: var(--chrome-muted); border: 1px solid transparent; border-radius: var(--control-r); background: transparent; font-size: 0.88rem; font-weight: 700; }
 .mast nav a[aria-current], .mast nav :is(a, button):hover { background: #23473e; border-color: var(--chrome-line); color: var(--surface); }

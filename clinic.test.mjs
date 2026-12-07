@@ -128,7 +128,17 @@ test('a doctor creates a clinic, records and closes a visit, then opens the save
   const browserErrors = [];
   page.on('pageerror', (error) => browserErrors.push(error.message));
   await page.goto(base);
-  await page.getByRole('link', { name: 'ClinTempo', exact: true }).waitFor();
+  const verifyBrand = async () => {
+    const logo = page.getByRole('link', { name: 'ClinTempo', exact: true }).getByRole('img', { name: 'ClinTempo' });
+    await logo.waitFor();
+    await page.waitForFunction(() => document.querySelector('.brand-logo')?.naturalWidth === 440);
+    const faviconPath = await page.locator('link[rel="icon"]').getAttribute('href');
+    assert.equal(faviconPath, '/brand/clintempo-favicon.png');
+    const favicon = await page.request.get(new URL(faviconPath, base).href);
+    assert.equal(favicon.status(), 200);
+    assert.equal(favicon.headers()['content-type'], 'image/png');
+  };
+  await verifyBrand();
   await page.getByRole('link', { name: 'Krijo llogari' }).click();
   await page.getByLabel('Emri i plotë').fill('Dr. Shembull');
   await page.getByLabel('Emri i klinikës').fill('Klinika Fiktive');
@@ -136,7 +146,7 @@ test('a doctor creates a clinic, records and closes a visit, then opens the save
   await page.getByLabel('Fjalëkalimi', { exact: true }).fill(pass);
   await page.getByRole('button', { name: 'Krijo llogari' }).click();
   await page.getByRole('heading', { name: 'Klinika Fiktive' }).waitFor();
-  await page.getByRole('link', { name: 'ClinTempo', exact: true }).waitFor();
+  await verifyBrand();
   assert.equal(await page.getByText('Arta Berisha').count(), 0);
   await page.getByRole('link', { name: 'Regjistro pacient' }).click();
   await page.getByLabel('Emri dhe mbiemri').fill('Pacient Krejt Fiktiv');
