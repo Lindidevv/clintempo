@@ -1,5 +1,5 @@
 
-# Kosovo pilot on Vercel
+# Kosovo pilot hosting
 
 The clinic server and the existing ChatGPT Sites demo are separate applications. Create a dedicated Vercel project linked to the clinic source through GitHub. Keep pilot records fictional. The application starts with an empty patient list for every account.
 
@@ -19,6 +19,10 @@ Set the following as server-side environment variables for the clinic project. C
 | `ORL_SMTP_URL` | Alternative authenticated SMTP transport. |
 
 Only account links are emailed. The hosted app needs the database, data key, HTTPS origin and configured email transport to start. The first request initializes the SQL tables. Keep previews on separate test credentials and separate data. [Resend send API](https://resend.com/docs/api-reference/emails/send-email)
+
+## Netlify alternative
+
+Import the same GitHub repository into an authorized Netlify account. The checked-in configuration uses modern Netlify Functions and the same PostgreSQL, encryption, origin and email settings. Add the variables with Functions scope. Set the Functions runtime variable `AWS_LAMBDA_JS_RUNTIME` to `nodejs24.x` in Netlify. For the Kosovo deployment, confirm the Netlify function and database regions, since the default compute region can differ from the database. [Netlify Functions configuration](https://docs.netlify.com/build/functions/configuration/)
 
 ## Verify the hosted pilot
 

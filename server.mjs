@@ -10,6 +10,7 @@ const files = new Map([
   ['/', ['index.html', 'text/html']],
   ['/styles.css', ['styles.css', 'text/css']],
   ['/manrope-latin.woff2', ['manrope-latin.woff2', 'font/woff2']],
+  ['/manrope-OFL.txt', ['manrope-OFL.txt', 'text/plain']],
   ['/app.mjs', ['app.mjs', 'text/javascript']],
   ['/fixtures.mjs', ['fixtures.mjs', 'text/javascript']],
   ['/activity.mjs', ['activity.mjs', 'text/javascript']],
@@ -18,7 +19,7 @@ const files = new Map([
   ['/clinic.css', ['clinic.css', 'text/css']],
 ]);
 
-export function serve() {
+export function serve(assetsRoot = new URL('.', import.meta.url)) {
   return createServer(async (request, response) => {
     const path = request.url.split('?')[0];
     const file = files.get(path);
@@ -28,7 +29,7 @@ export function serve() {
       return;
     }
     try {
-      const content = await readFile(new URL(file[0], import.meta.url));
+      const content = await readFile(new URL(file[0], assetsRoot));
       response.writeHead(200, {
         'Content-Type': file[1].startsWith('font/') ? file[1] : file[1] + '; charset=utf-8',
         'Cache-Control': 'no-store',

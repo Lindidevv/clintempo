@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { chromium } from 'playwright-core';
 import { PGlite } from '@electric-sql/pglite';
 import { createClinicServer } from './clinic-server.mjs';
+import { webClinicResponse } from './clinic-web.mjs';
 
 const pass = 'fictitious clinic password 2026';
 const testAccount = (label) => ({
@@ -210,4 +211,36 @@ test('the PostgreSQL backend provisions accounts, scopes writes and preserves co
   assert.equal((await request(base, '/api/clinic', 'PUT', { revision: 0, store }, owner.cookie, base, before.clinicId)).response.status, 409);
   const result = await postgres.query('SELECT snapshot FROM clinics WHERE id = $1', [before.clinicId]);
   assert.equal(result.rows[0].snapshot.includes(patient.name), false);
+});
+
+
+test('the Netlify web handler serves account pages and secure sessions over the configured origin', async () => {
+  const origin = 'https://clinic.example.test';
+  const mailbox = [];
+  const server = createClinicServer({
+    publicOrigin: origin,
+    dataKey: Buffer.alloc(32, 7).toString('base64'),
+    deliverEmail: async (message) => mailbox.push(message),
+  });
+  const nodeHandler = server.listeners('request')[0];
+  const get = (path, headers) => webClinicResponse(nodeHandler, new Request(origin + path, { headers }), '192.0.2.10');
+  const post = (path, body) => webClinicResponse(nodeHandler, new Request(origin + path, {
+    method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify(body),
+  }), '192.0.2.10');
+  try {
+    assert.equal((await get('/')).headers.get('location'), '/account');
+    assert.match(await (await get('/account')).text(), /Hyr në klinikë/);
+    assert.equal((await get('/manrope-latin.woff2')).headers.get('content-type'), 'font/woff2');
+    const account = testAccount('Netlify');
+    assert.equal((await post('/api/register', account)).status, 202);
+    const token = mailbox[0].text.match(/#verify=([\w-]+)/)[1];
+    assert.equal((await post('/api/verify', { token })).status, 200);
+    const session = await post('/api/login', account);
+    const cookie = session.headers.get('set-cookie');
+    assert.match(cookie, /^__Host-orl_session=.+; Path=\/; HttpOnly; SameSite=Strict; Secure/);
+    const result = await get('/api/clinic', { cookie: cookie.split(';')[0] });
+    assert.equal((await result.json()).profile.clinic, 'Klinika Netlify');
+  } finally {
+    server.emit('close');
+  }
 });

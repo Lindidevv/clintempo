@@ -1,0 +1,10 @@
+[build]
+  command = "npm run build:netlify"
+  publish = ".netlify-public"
+
+[build.environment]
+  NODE_VERSION = "24"
+
+[functions]
+  directory = "netlify/functions"
+  included_files = ["index.html", "account.html", "app.mjs", "activity.mjs", "fixtures.mjs", "account.mjs", "clinic-client.mjs", "styles.css", "clinic.css", "manrope-latin.woff2", "manrope-OFL.txt"]

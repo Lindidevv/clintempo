@@ -163,7 +163,7 @@ function finalizedRecordsIntact(previous, next) {
     (JSON.stringify(previous[visit.id]) === JSON.stringify(next[visit.id]) && JSON.stringify(visit) === nextAppointments.get(visit.id)));
 }
 
-export function createClinicServer({ dbPath = ':memory:', dataKey, publicOrigin, deliverEmail, postgresPool } = {}) {
+export function createClinicServer({ dbPath = ':memory:', dataKey, publicOrigin, deliverEmail, postgresPool, assetsRoot = new URL('.', import.meta.url) } = {}) {
   if (publicOrigin && (new URL(publicOrigin).protocol !== 'https:' || new URL(publicOrigin).origin !== publicOrigin || !deliverEmail)) {
     throw new Error('A public clinic installation requires an HTTPS origin and configured email delivery.');
   }
@@ -370,7 +370,7 @@ export function createClinicServer({ dbPath = ':memory:', dataKey, publicOrigin,
     fail(404, 'Faqja nuk u gjet.');
   }
 
-  const serveStatic = serve().listeners('request')[0];
+  const serveStatic = serve(assetsRoot).listeners('request')[0];
   const server = createServer(async (request, response) => {
     const path = request.url.split('?')[0];
     for (const [name, value] of Object.entries(securityHeaders)) response.setHeader(name, value);
@@ -389,7 +389,7 @@ export function createClinicServer({ dbPath = ':memory:', dataKey, publicOrigin,
           response.writeHead(303, { Location: '/account' });
           return response.end();
         }
-        const html = await readFile(new URL(path === '/' ? 'index.html' : 'account.html', import.meta.url), 'utf8');
+        const html = await readFile(new URL(path === '/' ? 'index.html' : 'account.html', assetsRoot), 'utf8');
         response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         return response.end(path === '/' ? html.replace('<head>', '<head><meta name="orl-clinic" content="enabled"><link rel="stylesheet" href="/clinic.css">') : html);
       }

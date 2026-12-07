@@ -5,7 +5,8 @@
   "scripts": {
     "start": "node clinic-server.mjs",
     "test": "node --test workflow.test.mjs clinic.test.mjs",
-    "start:demo": "node server.mjs"
+    "start:demo": "node server.mjs",
+    "build:netlify": "node build-netlify.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.1",
