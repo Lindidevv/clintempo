@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="sq">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="Hapësirë demonstruese për vizitat ORL, diagnozat dhe raportet.">
+  <title>Vizitat ORL | Klinika</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.mjs"></script>
+</head>
+<body>
+  <a class="skip" href="#workspace">Kalo te vizita</a>
+  <header class="mast">
+    <div class="mast-inner">
+      <a href="/" class="brand"><span class="brand-mark" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M3 12h4l2.5-5 4 10 2.5-5h5"/></svg></span>Klinika<span class="brand-divider"></span><small>ORL</small></a>
+      <nav aria-label="Hapësirat" id="global-nav">
+        <a href="#vizita=1042&faqe=ekzaminimi" aria-current="page">Vizitat</a>
+        <a href="#faqe=terminet">Terminet</a>
+        <a href="#faqe=pacientet">Pacientët</a>
+        <a href="#faqe=arkivi">Arkivi</a>
+        <a href="#faqe=aktiviteti">Aktiviteti</a>
+        <button type="button" id="show-queue">Radha</button>
+      </nav>
+      <span class="demo"><span class="demo-icon" aria-hidden="true">i</span> Mjedis demonstrues</span>
+    </div>
+  </header>
+  <div class="layout">
+    <main id="workspace" tabindex="-1">
+      <noscript><h1>Vizitat ORL</h1><p>Aktivizoni JavaScript për të hapur vizitat, diagnozat dhe raportet e demonstrimit.</p></noscript>
+    </main>
+    <aside id="queue" class="queue" aria-labelledby="queue-title">
+      <header class="queue-heading"><h2 id="queue-title">Radha e vizitave</h2><p id="queue-day"></p></header>
+      <div id="queue-tools" hidden>
+        <label class="sr-only" for="queue-search">Kërko pacientin</label>
+        <input id="queue-search" type="search" placeholder="Kërko pacientin">
+        <div class="queue-filters" aria-label="Filtro vizitat">
+          <button type="button" data-filter="all" aria-pressed="true">Të gjitha</button>
+          <button type="button" data-filter="open" aria-pressed="false">Në pritje</button>
+          <button type="button" data-filter="done" aria-pressed="false">Mbyllur</button>
+        </div>
+      </div>
+      <div id="queue-results"></div>
+    </aside>
+  </div>
+</body>
+</html>

@@ -1,0 +1,7 @@
+node_modules/
+.shots/
+.hallmark/shots/
+
+.orl-data/
+.env
+.env.*

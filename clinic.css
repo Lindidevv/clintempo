@@ -1,0 +1,35 @@
+
+.account-mast { min-height: 4.5rem; max-width: 70rem; padding: 0 1.5rem; margin: auto; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.clinic-pilot { color: var(--chrome-muted); font-size: 0.8rem; }
+.account-layout { min-height: min(52rem, 80vh); display: grid; grid-template-columns: 1fr minmax(21rem, 0.85fr); align-items: center; gap: clamp(2rem, 6vw, 6rem); max-width: 68rem; margin: auto; padding: 3rem 1.5rem; }
+.account-intro h1 { font-size: clamp(2.6rem, 5.3vw, 4.5rem); max-width: 13ch; line-height: 1.04; }
+.account-intro > p { max-width: 39ch; margin-top: 1.15rem; color: var(--muted); }
+.account-intro .account-pilot, .clinic-notice { color: var(--warning); background: var(--warning-soft); border: 1px solid var(--warning-line); border-radius: var(--control-r); padding: 0.7rem 0.85rem; }
+.account-card { padding: clamp(1.2rem, 4vw, 2rem); background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r); box-shadow: var(--shadow-panel); }
+.account-card h2 { font-size: 1.55rem; margin-bottom: 1rem; }
+#account-form, #clinic-profile { display: grid; gap: 0.8rem; }
+#account-form [role=alert]:empty, #account-notice:empty { display: none; }
+#account-notice { margin-top: 0.8rem; }
+.account-actions { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; margin-top: 1rem; }
+.account-actions a { color: var(--accent-strong); text-decoration: underline; text-underline-offset: 0.2em; font-size: 0.88rem; min-height: 2rem; }
+.clinic-notice { margin-block: 0.9rem 1.25rem; font-size: 0.9rem; }
+.clinic-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-block: 1px solid var(--rule); margin-block: 1.4rem; }
+.clinic-counts div { padding: 1rem 0.7rem; }
+.clinic-counts div + div { border-left: 1px solid var(--rule); }
+.clinic-counts dt { color: var(--muted); font-size: 0.88rem; }
+.clinic-counts dd { font-size: 1.6rem; font-weight: 780; font-variant-numeric: tabular-nums; }
+#clinic-profile { max-width: 36rem; margin-top: 1rem; }
+.clinic-sync { position: sticky; bottom: 0; z-index: 3; background: var(--warning-soft); color: var(--warning); padding: 0.7rem 1rem; border: 1px solid var(--warning-line); border-radius: var(--control-r); }
+.clinic-sync p { margin-bottom: 0.4rem; overflow-wrap: anywhere; }
+@media (max-width: 48rem) {
+  .account-layout { min-height: auto; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; padding-top: 1.55rem; }
+  .account-intro h1 { max-width: 17ch; }
+}
+
+
+.account-card form [role=alert]:not(:empty), #profile-error:not(:empty) { padding: 0.55rem 0.7rem; background: var(--warning-soft); border-radius: var(--control-r); }
+.clinic-sync { grid-column: 2; }
+@media (max-width: 46rem) {
+  .clinic-sync { position: fixed; inset: auto 0.6rem 0.6rem; }
+  .clinic-counts dt { font-size: 0.79rem; }
+}
