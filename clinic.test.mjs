@@ -249,3 +249,22 @@ test('the Netlify web handler serves account pages and secure sessions over the 
     server.emit('close');
   }
 });
+test('a hosted clinic remains closed to unverified registration until account email is configured', async () => {
+  const origin = 'https://clinic.example.test';
+  const server = createClinicServer({ publicOrigin: origin, dataKey: Buffer.alloc(32, 7).toString('base64') });
+  const handle = server.listeners('request')[0];
+  const fetchClinic = (path, options) => webClinicResponse(handle, new Request(origin + path, options), '192.0.2.10');
+  try {
+    const health = await fetchClinic('/healthz');
+    assert.equal(health.status, 503);
+    assert.deepEqual(await health.json(), { status: 'degraded', database: 'ok', accountEmail: 'unconfigured' });
+    assert.equal((await fetchClinic('/account')).status, 200);
+    const registration = await fetchClinic('/api/register', {
+      method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify(testAccount('NoMail')),
+    });
+    assert.equal(registration.status, 503);
+    assert.equal(registration.headers.get('set-cookie'), null);
+  } finally {
+    server.emit('close');
+  }
+});

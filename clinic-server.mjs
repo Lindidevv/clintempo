@@ -164,8 +164,8 @@ function finalizedRecordsIntact(previous, next) {
 }
 
 export function createClinicServer({ dbPath = ':memory:', dataKey, publicOrigin, deliverEmail, postgresPool, assetsRoot = new URL('.', import.meta.url) } = {}) {
-  if (publicOrigin && (new URL(publicOrigin).protocol !== 'https:' || new URL(publicOrigin).origin !== publicOrigin || !deliverEmail)) {
-    throw new Error('A public clinic installation requires an HTTPS origin and configured email delivery.');
+  if (publicOrigin && (new URL(publicOrigin).protocol !== 'https:' || new URL(publicOrigin).origin !== publicOrigin)) {
+    throw new Error('A public clinic installation requires an HTTPS origin.');
   }
   if (dbPath !== ':memory:') mkdirSync(dirname(dbPath), { recursive: true });
   const cipher = snapshotCipher(clinicKey(dbPath, dataKey, publicOrigin));
@@ -250,6 +250,9 @@ export function createClinicServer({ dbPath = ':memory:', dataKey, publicOrigin,
     const method = request.method;
     if (method !== 'GET') checkOrigin(request);
     if (method === 'POST' && ['/api/register', '/api/login', '/api/recover'].includes(path)) {
+      if (publicOrigin && !deliverEmail && path !== '/api/login') {
+        fail(503, 'Shërbimi i emailit për llogaritë nuk është ende në dispozicion.');
+      }
       const data = await readJson(request);
       const email = emailAddress(data.email);
       if (!email) fail(400, 'Shkruaj një adresë të vlefshme emaili.');
@@ -380,6 +383,9 @@ export function createClinicServer({ dbPath = ':memory:', dataKey, publicOrigin,
     try {
       if (request.method === 'GET' && path === '/healthz') {
         await db.get('SELECT 1');
+        if (publicOrigin && !deliverEmail) {
+          return respond(response, 503, { status: 'degraded', database: 'ok', accountEmail: 'unconfigured' });
+        }
         return respond(response, 200, { status: 'ok' });
       }
       if (path.startsWith('/api/')) return await api(path, request, response);
@@ -408,11 +414,12 @@ export async function clinicRuntimeSettings() {
   const publicOrigin = process.env.ORL_PUBLIC_ORIGIN;
   let deliverEmail;
   const from = process.env.ORL_MAIL_FROM;
-  if (process.env.ORL_RESEND_API_KEY && from) {
+  const resendKey = process.env.ORL_RESEND_API_KEY || process.env.RESEND_API_KEY;
+  if (resendKey && from) {
     deliverEmail = async (message) => {
       const response = await fetch('https://api.resend.com/emails', {
         method: 'POST',
-        headers: { Authorization: 'Bearer ' + process.env.ORL_RESEND_API_KEY, 'Content-Type': 'application/json' },
+        headers: { Authorization: 'Bearer ' + resendKey, 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...message, from }),
         signal: AbortSignal.timeout(10000),
       });

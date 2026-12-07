@@ -18,7 +18,7 @@ Set the following as server-side environment variables for the clinic project. C
 | `ORL_RESEND_API_KEY` | Scoped key for sending verification and recovery emails. |
 | `ORL_SMTP_URL` | Alternative authenticated SMTP transport. |
 
-Only account links are emailed. The hosted app needs the database, data key, HTTPS origin and configured email transport to start. The first request initializes the SQL tables. Keep previews on separate test credentials and separate data. [Resend send API](https://resend.com/docs/api-reference/emails/send-email)
+Only account links are emailed. The hosted app needs the database, data key and HTTPS origin to start. It reports degraded readiness and keeps account registration and recovery unavailable until email transport is configured. Neon can also supply the pooled connection through DATABASE_URL_POOLED or POSTGRES_URL. The first request initializes the SQL tables. Keep previews on separate test credentials and separate data. [Resend send API](https://resend.com/docs/api-reference/emails/send-email)
 
 ## Netlify alternative
 

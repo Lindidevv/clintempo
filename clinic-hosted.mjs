@@ -5,11 +5,12 @@ export function hostedClinic({ configurePool = () => {}, assetsRoot } = {}) {
   let pending;
   async function start() {
     const settings = await clinicRuntimeSettings();
-    if (!settings.publicOrigin || !process.env.DATABASE_URL) {
-      throw new Error('Hosted clinics require ORL_PUBLIC_ORIGIN and DATABASE_URL.');
+    const connectionString = process.env.DATABASE_URL_POOLED || process.env.DATABASE_URL || process.env.POSTGRES_URL;
+    if (!settings.publicOrigin || !connectionString) {
+      throw new Error('Hosted clinics require ORL_PUBLIC_ORIGIN and a pooled Postgres connection.');
     }
     const pool = new pg.Pool({
-      connectionString: process.env.DATABASE_URL,
+      connectionString,
       max: 4,
       idleTimeoutMillis: 5000,
       connectionTimeoutMillis: 6000,
