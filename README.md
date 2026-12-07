@@ -1,4 +1,4 @@
-# Klinika ORL
+# ClinTempo
 
 ## Clinic pilot
 

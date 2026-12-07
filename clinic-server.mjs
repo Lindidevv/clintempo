@@ -235,7 +235,7 @@ export function createClinicServer({ dbPath = ':memory:', dataKey, publicOrigin,
     await db.run('DELETE FROM account_links WHERE expires <= ?', now);
     await db.run('INSERT INTO account_links VALUES (?, ?, ?, ?)', hash(token), account.id, purpose, now + (purpose === 'verify' ? 24 * 60 : 30) * 60000);
     const url = (publicOrigin ?? 'http://' + request.headers.host) + '/account#' + purpose + '=' + token;
-    const subject = purpose === 'verify' ? 'Verifiko emailin në Klinika ORL' : 'Rivendos fjalëkalimin në Klinika ORL';
+    const subject = purpose === 'verify' ? 'Verifiko emailin në ClinTempo' : 'Rivendos fjalëkalimin në ClinTempo';
     await deliverEmail({ to: account.email, subject, text: subject + ':\n\n' + url });
   };
   const useLink = async (token, purpose) => {
@@ -440,5 +440,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const port = Number(process.env.ORL_PORT ?? process.env.PORT ?? 4427);
   const host = publicOrigin ? process.env.ORL_BIND_HOST ?? '0.0.0.0' : '127.0.0.1';
   createClinicServer({ dbPath, ...settings })
-    .listen(port, host, () => console.log('Klinika ORL: ' + (publicOrigin ?? 'http://127.0.0.1:' + port)));
+    .listen(port, host, () => console.log('ClinTempo: ' + (publicOrigin ?? 'http://127.0.0.1:' + port)));
 }
