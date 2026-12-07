@@ -25,8 +25,10 @@ async function start(options = {}) {
   return {
     base: 'http://127.0.0.1:' + server.address().port,
     stop: async () => {
+      const closed = once(server, 'close');
       server.close();
-      await once(server, 'close');
+      server.closeAllConnections();
+      await closed;
     },
   };
 }
@@ -113,11 +115,14 @@ async function browserBinary() {
   }
 }
 
-test('a doctor creates a clinic, records and closes a visit, then opens the saved report in a new session', async (t) => {
+test('a doctor creates a clinic, records and closes a visit, then opens the saved report in a new session',
+  { timeout: 45000 }, async (t) => {
   const { base, stop } = await start();
-  t.after(stop);
-  const browser = await chromium.launch({ executablePath: await browserBinary() });
-  t.after(() => browser.close());
+  let browser;
+  t.after(async () => {
+    try { await browser?.close(); } finally { await stop(); }
+  });
+  browser = await chromium.launch({ executablePath: await browserBinary(), timeout: 20000 });
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
   page.setDefaultTimeout(7500);
   const browserErrors = [];

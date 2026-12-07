@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "node clinic-server.mjs",
-    "test": "node --test workflow.test.mjs clinic.test.mjs",
+    "test": "node --test --test-concurrency=1 workflow.test.mjs clinic.test.mjs",
     "start:demo": "node server.mjs",
     "build:netlify": "node build-netlify.mjs"
   },
