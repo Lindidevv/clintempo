@@ -15,7 +15,9 @@ For a hosted installation, see [Kosovo pilot deployment](DEPLOYMENT.md).
 
 ## Browser-only demonstration
 
-An Albanian-language outpatient workspace for exploring a shorter ear, nose, and throat visit workflow. It runs on Node.js without a service account or external network calls. All five patients are fictional and all editable visit data stays in the browser.
+An Albanian- and English-language outpatient workspace for exploring a shorter ear, nose, and throat visit workflow. It runs on Node.js without a service account or external network calls. All five patients are fictional and all editable visit data stays in the browser.
+
+Use the **Shqip / English** menu on the dashboard or sign-in page. The choice is saved in the browser. Report labels and account emails use the selected language. Clinician-entered text stays in its original language.
 
 ```powershell
 cd clinic-orl

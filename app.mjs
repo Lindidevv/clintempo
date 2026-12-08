@@ -1,3 +1,4 @@
+import { html, language, mountLanguage, translate as t } from './i18n.mjs';
 import { audioContextFields, audioTypes, boneFrequencies, codes, demoDay as fixtureDay, earFields, earOptions, entHistoryForms, examFields, examSections, frequencies, groups, reportTypes, speechFields, visits as sampleVisits } from './fixtures.mjs';
 import { activityCsv, summarizeActivity } from './activity.mjs';
 
@@ -5,6 +6,9 @@ const workspace = document.querySelector('#workspace');
 const queue = document.querySelector('#queue-results');
 const queueSearch = document.querySelector('#queue-search');
 const storageKey = 'klinika-orl-demo-v1';
+mountLanguage(() => {
+  if (!clinicMode || clinic || startupError) refreshLanguage();
+});
 const clinicMode = Boolean(document.querySelector('meta[name="orl-clinic"]'));
 let clinic;
 let clinicRequest;
@@ -99,15 +103,24 @@ function allPatients(store = readStore()) {
   return [...visits, ...(store.patients ?? [])].map((patient) => ({ ...patient, ...store.chartNotes?.[patient.patientId] }));
 }
 
+function visitReason(visit) {
+  return visits.some(({ id }) => id === visit.id) ? t(visit.reason) : visit.reason;
+}
+
+function sideLabel(label, name) {
+  return language === 'en' ? t(label) + ', ' + t(name).toLowerCase() : label + ' ' + name.toLowerCase();
+}
+
 function chronological(a, b) {
   return (a.day + a.time).localeCompare(b.day + b.time);
 }
 
 function dateLabel(day) {
-  return day.split('-').reverse().join('.');
+  return language === 'en' && isDay(day) ? longDates.en.format(new Date(day)) : day.split('-').reverse().join('.');
 }
 
-const longDate = new Intl.DateTimeFormat('sq', { dateStyle: 'long', timeZone: 'UTC' });
+const longDates = Object.fromEntries(['sq', 'en'].map((locale) =>
+  [locale, new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'sq', { dateStyle: 'long', timeZone: 'UTC' })]));
 
 function isDay(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -160,7 +173,7 @@ function updateDraft(change, requirePersistence = false, changeStore = (value) =
   } catch {
     storageError = true;
     if (requirePersistence) {
-      document.querySelector('#visit-error').textContent = 'Vizita mbetet e hapur. Shfletuesi nuk mund ta ruante përfundimin. Provo përsëri.';
+      document.querySelector('#visit-error').textContent = t('Vizita mbetet e hapur. Shfletuesi nuk mund ta ruante përfundimin. Provo përsëri.');
       return false;
     }
   }
@@ -202,7 +215,7 @@ function icon(name) {
     vial: '<path d="M8 3h8m-7 0v6l-4 8a3 3 0 0 0 2.7 4h8.6a3 3 0 0 0 2.7-4l-4-8V3M7 14h10"/>',
     payment: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18m-14 4h3"/>',
   };
-  return `<svg class="icon" aria-hidden="true" viewBox="0 0 24 24">${paths[name]}</svg>`;
+  return html`<svg class="icon" aria-hidden="true" viewBox="0 0 24 24">${paths[name]}</svg>`;
 }
 
 function initials(name) {
@@ -225,29 +238,30 @@ function renderQueue() {
     const draft = draftFor(visit, store);
     const closed = draft.finalizedAt;
     const active = visit.id === id && !directories.includes(page);
-    return `<a class="queue-row" href="${route(visit.id, closed ? 'raporti' : 'ekzaminimi')}" ${active ? 'aria-current="true"' : ''}>
-      <span class="queue-time">${visit.time}</span><span class="queue-copy"><strong>${escape(visit.name)}</strong><small>${visit.patientId} / ${visit.birth}</small><small>${closed ? 'Përfunduar' : draft.diagnoses.length ? 'Draft në punë' : visit.type}</small></span>
+    return html`<a class="queue-row" href="${route(visit.id, closed ? 'raporti' : 'ekzaminimi')}" ${active ? 'aria-current="true"' : ''}>
+      <span class="queue-time">${visit.time}</span><span class="queue-copy"><strong>${escape(visit.name)}</strong><small>${visit.patientId} / ${visit.birth}</small><small>${closed ? t('Përfunduar') : draft.diagnoses.length ? t('Draft në punë') : t(visit.type)}</small></span>
       ${active ? icon('arrow') : ''}</a>`;
-  }).join('') : '<p class="queue-empty">S’u gjet asnjë vizitë. Ndryshoni filtrin ose kërkimin.</p>';
+  }).join('') : html('<p class="queue-empty">S’u gjet asnjë vizitë. Ndryshoni filtrin ose kërkimin.</p>');
   for (const control of document.querySelectorAll('[data-filter]')) {
     control.setAttribute('aria-pressed', String(control.dataset.filter === filter));
   }
 }
 
 function field(key, label, placeholder = '', multiline = false, accessibilityLabel = label) {
-  const value = escape(activeDraft.fields[key]);
-  const attr = `id="f-${key}" data-field="${key}" aria-label="${escape(accessibilityLabel)}" placeholder="${escape(placeholder)}" ${activeDraft.finalizedAt ? 'readonly' : ''}`;
-  const control = multiline ? `<textarea ${attr} rows="3">${value}</textarea>` : `<input type="text" ${attr} value="${value}">`;
-  return `<label class="field" for="f-${key}"><span>${escape(label)}</span>${control}</label>`;
+  const current = activeDraft.fields[key];
+  const value = escape(key === 'complaint' && current === activeVisit.seed?.complaint ? t(current) : current);
+  const attr = `id="f-${key}" data-field="${key}" aria-label="${escape(t(accessibilityLabel))}" placeholder="${escape(t(placeholder))}" ${activeDraft.finalizedAt ? 'readonly' : ''}`;
+  const control = multiline ? html`<textarea ${attr} rows="3">${value}</textarea>` : html`<input type="text" ${attr} value="${value}">`;
+  return html`<label class="field" for="f-${key}"><span>${escape(t(label))}</span>${control}</label>`;
 }
 
 function choices(key, label, options, accessibilityLabel = label) {
   const selected = activeDraft.fields[key] ?? '';
   const values = ['', ...options];
   if (selected && !values.includes(selected)) values.push(selected);
-  return `<label class="field"><span>${escape(label)}</span><select id="f-${key}" data-field="${key}"
-    aria-label="${escape(accessibilityLabel)}" ${activeDraft.finalizedAt ? 'disabled' : ''}>
-    ${values.map((value) => `<option value="${escape(value)}" ${selected === value ? 'selected' : ''}>${escape(value || '—')}</option>`).join('')}
+  return html`<label class="field"><span>${escape(t(label))}</span><select id="f-${key}" data-field="${key}"
+    aria-label="${escape(t(accessibilityLabel))}" ${activeDraft.finalizedAt ? 'disabled' : ''}>
+    ${values.map((value) => html`<option value="${escape(value)}" ${selected === value ? 'selected' : ''}>${escape(options.includes(value) ? t(value) : value || '—')}</option>`).join('')}
   </select></label>`;
 }
 
@@ -258,8 +272,8 @@ function examControl(key, label, type, accessibilityLabel = label) {
 
 function percentField(side, name) {
   const key = side + '-perforation-percent';
-  return `<label class="field"><span>Perforimi (% e membranës)</span>
-    <input type="number" min="0" max="100" step="any" id="f-${key}" data-field="${key}" aria-label="Përqindja e perforimit ${name.toLowerCase()}"
+  return html`<label class="field"><span>Perforimi (% e membranës)</span>
+    <input type="number" min="0" max="100" step="any" id="f-${key}" data-field="${key}" aria-label="Përqindja e perforimit ${t(name).toLowerCase()}"
       value="${escape(activeDraft.fields[key])}" ${activeDraft.finalizedAt ? 'readonly' : ''}></label>`;
 }
 
@@ -267,12 +281,12 @@ function perforationEditor(side, name) {
   const key = side + '-perforation-status';
   const selected = activeDraft.fields[key] ?? '';
   const locked = activeDraft.finalizedAt ? 'disabled' : '';
-  return `<label class="field"><span>Perforimi</span>
-    <select data-field="${key}" aria-label="Perforimi ${name.toLowerCase()}" ${locked}>
-      ${Object.entries(perforationStates).map(([value, label]) => `<option value="${value}" ${selected === value ? 'selected' : ''}>${label}</option>`).join('')}
+  return html`<label class="field"><span>Perforimi</span>
+    <select data-field="${key}" aria-label="Perforimi ${t(name).toLowerCase()}" ${locked}>
+      ${Object.entries(perforationStates).map(([value, label]) => html`<option value="${value}" ${selected === value ? 'selected' : ''}>${escape(t(label))}</option>`).join('')}
     </select></label>
     ${percentField(side, name)}
-    ${choices(side + '-perforation-location', 'Vendi i perforimit', earOptions.location, 'Vendi i perforimit ' + name.toLowerCase())}
+    ${choices(side + '-perforation-location', 'Vendi i perforimit', earOptions.location, sideLabel('Vendi i perforimit', name))}
     <fieldset id="${side}-quadrants" class="quadrant-field" ${selected === 'present' ? '' : 'hidden'}>
       <legend>Kuadrantet e prekura</legend>
       <p class="subtle">Skemë orientuese e membranës. Zgjidh zonën e vërejtur.</p>
@@ -281,8 +295,8 @@ function perforationEditor(side, name) {
       <div class="quadrant-grid">
       ${membraneQuadrants(side).map(([quadrant, label]) => {
         const fieldKey = side + '-quadrant-' + quadrant;
-        return `<label class="quadrant-option"><input type="checkbox" data-field="${fieldKey}" aria-label="${name}, ${label.toLowerCase()}"
-          ${activeDraft.fields[fieldKey] === 'yes' ? 'checked' : ''} ${locked}><span>${label}</span></label>`;
+        return html`<label class="quadrant-option"><input type="checkbox" data-field="${fieldKey}" aria-label="${t(name)}, ${t(label).toLowerCase()}"
+          ${activeDraft.fields[fieldKey] === 'yes' ? 'checked' : ''} ${locked}><span>${escape(t(label))}</span></label>`;
       }).join('')}
       </div></div>
     </fieldset>`;
@@ -299,9 +313,9 @@ function membraneDiagram(side, selected = []) {
     'M110 110V200A90 90 0 0 1 20 110Z',
     'M110 110H200A90 90 0 0 1 110 200Z',
   ];
-  return `<svg class="membrane" viewBox="0 0 220 220" aria-hidden="true">
+  return html`<svg class="membrane" viewBox="0 0 220 220" aria-hidden="true">
     <circle class="membrane-rim" cx="110" cy="110" r="96"/>
-    ${paths.map((path, index) => `<path class="membrane-region region-${index + 1}${selected.includes(index) ? ' marked' : ''}" d="${path}"/>`).join('')}
+    ${paths.map((path, index) => html`<path class="membrane-region region-${index + 1}${selected.includes(index) ? ' marked' : ''}" d="${path}"/>`).join('')}
     <path class="membrane-landmark" d="M99 47c5 10 13 20 16 32l-5 31" ${side === 'as' ? 'transform="translate(220 0) scale(-1 1)"' : ''}/>
     <circle class="membrane-center" cx="110" cy="110" r="4"/>
     <text class="membrane-orient" x="7" y="114" text-anchor="middle">${side === 'ad' ? 'P' : 'A'}</text>
@@ -313,57 +327,57 @@ function examSection(group, expandedByTemplate = false) {
   const [, title, description] = groups.find(([key]) => key === group) ?? examSections.find(([key]) => key === group) ?? groups[0];
   let content = '';
   if (group === 'veshet') {
-    content = `<div class="laterality">${sides.map(([side, name, abbreviation], index) => `<section class="ear">
-      <header>${icon('ear')}<h3>Veshi i ${index ? 'majtë' : 'djathtë'}</h3><span>${abbreviation}</span></header>
+    content = html`<div class="laterality">${sides.map(([side, name, abbreviation], index) => html`<section class="ear">
+      <header>${icon('ear')}<h3>${t(index ? 'Veshi i majtë' : 'Veshi i djathtë')}</h3><span>${abbreviation}</span></header>
       <div class="ear-fields">
-      ${activeDraft.finalizedAt ? '' : `<button type="button" class="button outline ear-normal" data-normal-ear="${side}" aria-label="Shëno otoskopinë normale ${name.toLowerCase()}">Normale</button>`}
+      ${activeDraft.finalizedAt ? '' : html`<button type="button" class="button outline ear-normal" data-normal-ear="${side}" aria-label="Shëno otoskopinë normale ${t(name).toLowerCase()}">Normale</button>`}
       ${earFields.map(([key, label, ...names]) => {
         if (key === 'perforation') return perforationEditor(side, name) + field(side + '-' + key, label, '', false, names[index]);
         return choices(side + '-' + key, label, earOptions[key], names[index]);
       }).join('')}
-      ${field(side + '-ear-notes', 'Shënime të tjera për veshin', 'Shëno gjetjet', true, 'Shënime për veshin ' + name.toLowerCase())}</div>
+      ${field(side + '-ear-notes', 'Shënime të tjera për veshin', 'Shëno gjetjet', true, sideLabel('Shënime për veshin', name))}</div>
       </section>`).join('')}</div><div class="single-line">${choices('weber', 'Weber', earOptions.weber)}</div>`;
   } else if (group === 'audiometria') {
     content = audiometry();
   } else if (group === 'timpanometria') {
-    content = `<div id="tymp-trace">${tympanogram()}</div>
-      <div class="laterality">${sides.map(([side, name, abbreviation]) => `<section class="ear"><header>
-      ${icon('ear')}<h3>${name}</h3><span>${abbreviation}</span></header><div class="ear-fields">
-      ${examFields[group].map(([key, label, type]) => examControl(side + '-' + key, label, type, label + ' ' + name.toLowerCase())).join('')}
-      ${field(side + '-trace', 'Matjet (daPa; mL)', '−200; 0,2\n0; 0,9\n200; 0,3', true, 'Matjet e timpanogramit ' + name.toLowerCase())}
+    content = html`<div id="tymp-trace">${tympanogram()}</div>
+      <div class="laterality">${sides.map(([side, name, abbreviation]) => html`<section class="ear"><header>
+      ${icon('ear')}<h3>${escape(t(name))}</h3><span>${abbreviation}</span></header><div class="ear-fields">
+      ${examFields[group].map(([key, label, type]) => examControl(side + '-' + key, label, type, sideLabel(label, name))).join('')}
+      ${field(side + '-trace', 'Matjet (daPa; mL)', '−200; 0,2\n0; 0,9\n200; 0,3', true, sideLabel('Matjet e timpanogramit', name))}
       </div></section>`).join('')}</div>`;
   } else if (group === 'fotot') {
     content = photoEditor();
   } else if (group === 'pajisjet') {
     content = entHistory();
   } else {
-    content = `<div class="form-grid">${examFields[group].map(([key, label, type]) => examControl(key, label, type)).join('')}</div>`;
+    content = html`<div class="form-grid">${examFields[group].map(([key, label, type]) => examControl(key, label, type)).join('')}</div>`;
   }
   if (expandedByTemplate) {
-    return `<details open class="exam-directory template-section" data-template-section="${group}">
-      <summary>${title}</summary><div class="content-section">${description ? `<p class="subtle">${description}</p>` : ''}${content}</div></details>`;
+    return html`<details open class="exam-directory template-section" data-template-section="${group}">
+      <summary>${escape(t(title))}</summary><div class="content-section">${description ? html`<p class="subtle">${escape(t(description))}</p>` : ''}${content}</div></details>`;
   }
-  return `<section class="content-section"><h2>${title}</h2>${description ? `<p class="subtle">${description}</p>` : ''}${content}</section>`;
+  return html`<section class="content-section"><h2>${escape(t(title))}</h2>${description ? html`<p class="subtle">${escape(t(description))}</p>` : ''}${content}</section>`;
 }
 
 function exam(group) {
   const templateSections = [...new Set((activeDraft.templates ?? []).flatMap((index) => examShortcuts[index][1]))];
-  return `<form id="exam-search" class="exam-search" role="search" aria-label="Kërko në ekzaminim">
+  return html`<form id="exam-search" class="exam-search" role="search" aria-label="Kërko në ekzaminim">
     <label class="field"><span>Gjej një fushë ose seksion</span><input type="search" name="query" placeholder="P.sh. Rinne ose Timpanometria" autocomplete="off"></label>
     <ul id="exam-matches" class="directory-list" hidden></ul><p id="exam-search-status" class="sr-only" role="status"></p>
   </form><section class="complaint">${field('complaint', 'Ankesa dhe anamneza', 'Përshkruaj arsyen dhe historikun e ankesës', true)}
   <details class="exam-shortcuts" ${activeDraft.templates?.length ? 'open' : ''}><summary>Shabllonet ORL</summary>
     <div class="exam-nav">
       ${examShortcuts
-        .map(([label], index) => `<button type="button" class="button outline" data-orl-template="${index}"
-          aria-pressed="${Boolean(activeDraft.templates?.includes(index))}" ${activeDraft.finalizedAt ? 'disabled' : ''}>${label}</button>`).join('')}
+        .map(([label], index) => html`<button type="button" class="button outline" data-orl-template="${index}"
+          aria-pressed="${Boolean(activeDraft.templates?.includes(index))}" ${activeDraft.finalizedAt ? 'disabled' : ''}>${escape(t(label))}</button>`).join('')}
     </div>
-    ${activeDraft.templates?.length ? '<p class="subtle">Kontrollo tekstin në anamnezë, diagnozë dhe plan. Kliko sërish një shabllon për ta hequr.</p>' : ''}</details></section>
-  <nav class="exam-nav" aria-label="Shkurtoret e ekzaminimit">${groups.map(([key, label]) => `<a ${key === group ? 'aria-current="page"' : ''} href="${route(activeVisit.id, 'ekzaminimi', key)}">${label}</a>`).join('')}</nav>
+    ${activeDraft.templates?.length ? html('<p class="subtle">Kontrollo tekstin në anamnezë, diagnozë dhe plan. Kliko sërish një shabllon për ta hequr.</p>') : ''}</details></section>
+  <nav class="exam-nav" aria-label="Shkurtoret e ekzaminimit">${groups.map(([key, label]) => html`<a ${key === group ? 'aria-current="page"' : ''} href="${route(activeVisit.id, 'ekzaminimi', key)}">${escape(t(label))}</a>`).join('')}</nav>
   <details class="exam-directory" ${groups.some(([key]) => key === group) ? '' : 'open'}>
     <summary>Të gjitha seksionet ORL</summary>
     <nav aria-label="Seksionet ORL">${examSections.map(([key, label]) =>
-      `<a ${key === group ? 'aria-current="page"' : ''} href="${route(activeVisit.id, 'ekzaminimi', key)}">${label}</a>`,
+      html`<a ${key === group ? 'aria-current="page"' : ''} href="${route(activeVisit.id, 'ekzaminimi', key)}">${escape(t(label))}</a>`,
     ).join('')}</nav>
     <a class="button outline" href="${route(activeVisit.id, 'raporti')}">Raporti ORL A4</a>
   </details>
@@ -379,11 +393,11 @@ function bindExamSearch() {
     ...examSections.map(([group, label]) => [label, 'Ekzaminimi', route(activeVisit.id, 'ekzaminimi', group)]),
     ...Object.entries(examFields).flatMap(([group, fields]) =>
       fields.flatMap(([key, label]) => group === 'timpanometria'
-        ? sides.map(([side, name]) => [label + ' ' + name.toLowerCase(), 'Timpanometria', route(activeVisit.id, 'ekzaminimi', group, '', side + '-' + key)])
+        ? sides.map(([side, name]) => [sideLabel(label, name), 'Timpanometria', route(activeVisit.id, 'ekzaminimi', group, '', side + '-' + key)])
         : [[label, examSections.find(([id]) => id === group)[1], route(activeVisit.id, 'ekzaminimi', group, '', key)]]),
     ),
     ...sides.flatMap(([side, , abbreviation], index) => earFields.map(([key, , ...names]) =>
-      [names[index], 'Veshët / ' + abbreviation, route(activeVisit.id, 'ekzaminimi', 'veshet', '', side + '-' + key)],
+      [names[index], t('Veshët /') + ' ' + abbreviation, route(activeVisit.id, 'ekzaminimi', 'veshet', '', side + '-' + key)],
     )),
     ['Diagnozat / ICD-10', 'Vizita', route(activeVisit.id, 'diagnozat')],
     ['Raporti ORL A4', 'Vizita', route(activeVisit.id, 'raporti')],
@@ -392,11 +406,11 @@ function bindExamSearch() {
   ];
   function search() {
     const terms = normalize(form.elements.query.value).split(/\s+/).filter(Boolean);
-    const matches = terms.length ? entries.filter(([label, group]) => terms.every((term) => normalize(label + ' ' + group).includes(term))).slice(0, 8) : [];
+    const matches = terms.length ? entries.filter(([label, group]) => terms.every((term) => normalize(t(label) + ' ' + t(group) + ' ' + label + ' ' + group).includes(term))).slice(0, 8) : [];
     list.hidden = !terms.length;
-    list.innerHTML = matches.length ? matches.map(([label, group, href]) => `<li><a href="${href}"><span><strong>${escape(label)}</strong><small>${escape(group)}</small></span></a></li>`).join('') :
-      '<li class="empty-inline">Nuk u gjet asnjë fushë.</li>';
-    form.querySelector('#exam-search-status').textContent = terms.length ? `${matches.length} rezultate` : '';
+    list.innerHTML = matches.length ? matches.map(([label, group, href]) => html`<li><a href="${href}"><span><strong>${escape(t(label))}</strong><small>${escape(t(group))}</small></span></a></li>`).join('') :
+      html('<li class="empty-inline">Nuk u gjet asnjë fushë.</li>');
+    form.querySelector('#exam-search-status').textContent = terms.length ? `${matches.length} ${t(t('rezultate'))}` : '';
   }
   form.addEventListener('input', search);
   form.addEventListener('submit', (event) => {
@@ -411,22 +425,22 @@ function bindExamSearch() {
 
 function entHistory() {
   const records = readStore().entHistory?.[activeVisit.patientId] ?? [];
-  return entHistoryForms.map(({ key, title, action, fields }) => `<section class="result-record">
-    <h3>${title}</h3>
-    ${records.filter((record) => record.group === key).map((record) => `<dl class="report-fields result-note">${fields.map(([field, label, type]) =>
-      record.values[field] ? `<div><dt>${escape(label)}</dt><dd>${type === 'date' ? dateLabel(record.values[field]) : escape(record.values[field])}</dd></div>` : '',
+  return entHistoryForms.map(({ key, title, action, fields }) => html`<section class="result-record">
+    <h3>${escape(t(title))}</h3>
+    ${records.filter((record) => record.group === key).map((record) => html`<dl class="report-fields result-note">${fields.map(([field, label, type]) =>
+      record.values[field] ? html`<div><dt>${escape(t(label))}</dt><dd>${type === 'date' ? dateLabel(record.values[field]) : escape((Array.isArray(type) || type === 'checkbox') ? t(record.values[field]) : record.values[field])}</dd></div>` : '',
     ).join('')}</dl>`).join('')}
-    ${activeDraft.finalizedAt ? '' : `<details class="exam-shortcuts"><summary>${action}</summary><form data-ent-history="${key}">
+    ${activeDraft.finalizedAt ? '' : html`<details class="exam-shortcuts"><summary>${escape(t(action))}</summary><form data-ent-history="${key}">
       <div class="form-grid">${fields.map(([field, label, type]) => {
         const name = `name="${field}"`;
-        if (type === 'checkbox') return `<label class="visit-checkbox"><input type="checkbox" ${name} value="Po">${escape(label)}</label>`;
+        if (type === 'checkbox') return html`<label class="visit-checkbox"><input type="checkbox" ${name} value="Po">${escape(t(label))}</label>`;
         const required = field === 'kind' || field === 'date' ? 'required' : '';
-        const control = Array.isArray(type) ? `<select ${name} aria-label="${escape(label)}" ${required}>
-          <option value="">—</option>${type.map((option) => `<option>${escape(option)}</option>`).join('')}</select>` :
-          type === 'textarea' ? `<textarea ${name} rows="2" maxlength="1200"></textarea>` : `<input type="${type}" ${name} maxlength="180" ${required}>`;
-        return `<label class="field"><span>${escape(label)}</span>${control}</label>`;
+        const control = Array.isArray(type) ? html`<select ${name} aria-label="${escape(t(label))}" ${required}>
+          <option value="">—</option>${type.map((option) => html`<option value="${escape(option)}">${escape(t(option))}</option>`).join('')}</select>` :
+          type === 'textarea' ? html`<textarea ${name} rows="2" maxlength="1200"></textarea>` : html`<input type="${type}" ${name} maxlength="180" ${required}>`;
+        return html`<label class="field"><span>${escape(t(label))}</span>${control}</label>`;
       }).join('')}</div>
-      <p class="result-error input-error" role="alert"></p><button type="submit" class="button primary">${action}</button>
+      <p class="result-error input-error" role="alert"></p><button type="submit" class="button primary">${escape(t(action))}</button>
     </form></details>`}
   </section>`).join('');
 }
@@ -443,7 +457,7 @@ function bindEntHistory() {
       const data = new FormData(form);
       const values = Object.fromEntries(definition.fields.map(([key]) => [key, data.get(key)?.trim() ?? '']));
       if (!values.kind || !isDay(values.date) || (values.next && !isDay(values.next))) {
-        error.textContent = 'Zgjidh llojin dhe shkruaj një datë të vlefshme.';
+        error.textContent = t('Zgjidh llojin dhe shkruaj një datë të vlefshme.');
         return;
       }
       const records = store.entHistory?.[patientId] ?? [];
@@ -459,12 +473,12 @@ function bindEntHistory() {
 }
 
 function audiometry() {
-  return `<p class="hint">Kliko grafikun e veshit për të shtuar një pikë. Kliko sërish të njëjtën pikë për ta fshirë.</p>
+  return html`<p class="hint">Kliko grafikun e veshit për të shtuar një pikë. Kliko sërish të njëjtën pikë për ta fshirë.</p>
   <div id="audio-chart" class="audiogram-pair">${sides.map(([side, name, abbreviation]) =>
-    `<section class="audiogram-panel" data-audio-side="${side}" aria-labelledby="audiogram-${side}-title">
-      <h3 id="audiogram-${side}-title">${name} (${abbreviation})</h3>
-      ${activeDraft.finalizedAt ? '' : `<fieldset class="audiogram-modes"><legend class="sr-only">Shënimi në grafik · ${name.toLowerCase()}</legend>
-        ${audioTypes.map(([type, label]) => `<label class="plot-mode ${side}"><input type="radio" name="audiogram-mode-${side}" value="${type}" ${type === 'air' ? 'checked' : ''}><span aria-hidden="true">${audioGlyph(side, type)}</span>${label}</label>`).join('')}
+    html`<section class="audiogram-panel" data-audio-side="${side}" aria-labelledby="audiogram-${side}-title">
+      <h3 id="audiogram-${side}-title">${escape(t(name))} (${abbreviation})</h3>
+      ${activeDraft.finalizedAt ? '' : html`<fieldset class="audiogram-modes"><legend class="sr-only">Shënimi në grafik · ${t(name).toLowerCase()}</legend>
+        ${audioTypes.map(([type, label]) => html`<label class="plot-mode ${side}"><input type="radio" name="audiogram-mode-${side}" value="${type}" ${type === 'air' ? 'checked' : ''}><span aria-hidden="true">${audioGlyph(side, type)}</span>${escape(t(label))}</label>`).join('')}
         <label><input type="checkbox" data-audio-mask aria-label="Me maskim (${abbreviation})">Me maskim</label>
       </fieldset>`}
       <div data-audiogram-plot>${chart(side)}</div>
@@ -472,11 +486,11 @@ function audiometry() {
   ${audiometryComparison()}
   <p class="hint">Në fushat më poshtë mund të shkruash 45, 45m (me maskim) ose 110nr (pa përgjigje).</p>
   <div class="audio-sides">${sides.map(([side, name, abbreviation]) =>
-    `<section class="audio-side" aria-labelledby="audio-${side}-title"><h3 id="audio-${side}-title">${name} (${abbreviation})</h3>
-      ${audioTypes.map(([type, label]) => `<fieldset class="thresholds"><legend>${label}</legend><div class="frequency-grid">
-      ${(type === 'bone' ? boneFrequencies : frequencies).map((hz) => field(`${side}-${type}-${hz}`, `${hz} Hz`, '—', false, `${name}, ${label}, ${hz} Hz`)).join('')}
+    html`<section class="audio-side" aria-labelledby="audio-${side}-title"><h3 id="audio-${side}-title">${escape(t(name))} (${abbreviation})</h3>
+      ${audioTypes.map(([type, label]) => html`<fieldset class="thresholds"><legend>${escape(t(label))}</legend><div class="frequency-grid">
+      ${(type === 'bone' ? boneFrequencies : frequencies).map((hz) => field(`${side}-${type}-${hz}`, `${hz} Hz`, '—', false, `${t(name)}, ${t(label)}, ${hz} Hz`)).join('')}
       </div></fieldset>`).join('')}<div class="form-grid">
-      ${speechFields.map(([key, label]) => field(side + '-' + key, label, '', false, label + ' ' + name.toLowerCase())).join('')}
+      ${speechFields.map(([key, label]) => field(side + '-' + key, label, '', false, sideLabel(label, name))).join('')}
       </div></section>`).join('')}</div>
       <div class="form-grid single-line">${audioContextFields.map(([key, label, type]) => examControl(key, label, type)).join('')}</div>`;
 }
@@ -486,13 +500,13 @@ function includedPhotos() {
 }
 
 function photoFigure(photo) {
-  const caption = [photo.side, photo.title || photo.name].filter(Boolean).join(' / ');
-  return `<figure class="exam-photo"><img src="${escape(photo.src)}" alt="${escape(caption)}"><figcaption>${escape(caption)}</figcaption></figure>`;
+  const caption = [t(photo.side), photo.title || photo.name].filter(Boolean).join(' / ');
+  return html`<figure class="exam-photo"><img src="${escape(photo.src)}" alt="${escape(caption)}"><figcaption>${escape(caption)}</figcaption></figure>`;
 }
 
 function photoEditor() {
-  return `<section class="exam-photos">
-    ${activeDraft.finalizedAt ? '' : `<div class="form-grid">
+  return html`<section class="exam-photos">
+    ${activeDraft.finalizedAt ? '' : html`<div class="form-grid">
       <label class="field"><span>Ana e fotos</span><select id="photo-side" aria-label="Ana e fotos"><option value="">—</option>
         <option>Djathtas</option><option>Majtas</option><option>Të dyja anët</option></select></label>
       <label class="field"><span>Përshkrimi</span><input type="text" id="photo-title" maxlength="180"></label>
@@ -501,12 +515,12 @@ function photoEditor() {
       <input type="file" id="photo-file" accept="image/png,image/jpeg,image/webp" aria-describedby="photo-help"></label>
       <p id="photo-help" class="subtle">Deri në 3 foto, secila deri në 400 KB. Përdor vetëm imazhe fiktive.</p>
       <p class="input-error" id="photo-error" role="alert"></p>`}
-    ${(activeDraft.photos ?? []).map((photo) => `<div class="photo-row">${photoFigure(photo)}
-      ${activeDraft.finalizedAt ? `<p class="subtle">${photo.inReport ? 'Në raport' : 'Vetëm në vizitë'}</p>` : `<div class="photo-actions">
+    ${(activeDraft.photos ?? []).map((photo) => html`<div class="photo-row">${photoFigure(photo)}
+      ${activeDraft.finalizedAt ? html`<p class="subtle">${photo.inReport ? 'Në raport' : 'Vetëm në vizitë'}</p>` : html`<div class="photo-actions">
         <label><input type="checkbox" data-photo-report="${photo.id}" ${photo.inReport ? 'checked' : ''}> Në raport</label>
         <button type="button" class="button outline" data-photo-remove="${photo.id}">Hiq foton</button></div>`}
     </div>`).join('')}
-    ${activeDraft.photos?.length ? '' : '<p class="empty-inline">Nuk ka foto për këtë vizitë.</p>'}
+    ${activeDraft.photos?.length ? '' : html('<p class="empty-inline">Nuk ka foto për këtë vizitë.</p>')}
   </section>`;
 }
 
@@ -518,14 +532,14 @@ function bindPhotos() {
     const error = document.querySelector('#photo-error');
     if (!file) return;
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 400_000 || (activeDraft.photos?.length ?? 0) >= 3) {
-      error.textContent = 'Zgjidh PNG, JPEG ose WebP deri në 400 KB. Mund të shtosh deri në 3 foto.';
+      error.textContent = t('Zgjidh PNG, JPEG ose WebP deri në 400 KB. Mund të shtosh deri në 3 foto.');
       picker.value = '';
       return;
     }
     const reader = new FileReader();
     const metadata = { side: document.querySelector('#photo-side').value, title: document.querySelector('#photo-title').value.trim(),
       inReport: document.querySelector('#new-photo-report').checked };
-    reader.addEventListener('error', () => { error.textContent = 'Fotoja nuk mund të lexohej.'; });
+    reader.addEventListener('error', () => { error.textContent = t('Fotoja nuk mund të lexohej.'); });
     reader.addEventListener('load', () => {
       if (!picker.isConnected) return;
       const photo = { id: crypto.randomUUID(), name: file.name, src: reader.result, ...metadata };
@@ -564,7 +578,7 @@ function comparisonRows(previousFields) {
     return previous === 'Pa matje' && current === 'Pa matje' ? [] : [[label, previous, current]];
   });
   return compared.map(([label, previous, current]) =>
-    `<tr><td>${label}</td><td>${escape(previous)}</td><td>${escape(current)}</td></tr>`,
+    html`<tr><td>${escape(t(label))}</td><td>${escape(t(previous))}</td><td>${escape(t(current))}</td></tr>`,
   ).join('');
 }
 
@@ -583,9 +597,9 @@ function priorAudiometry(store = readStore()) {
 function audiometryComparison() {
   const store = readStore();
   const visit = priorAudiometry(store);
-  if (!visit) return '<p class="empty-inline prior-audio">Nuk ka audiometri të mëparshme nga vizitat e përfunduara.</p>';
+  if (!visit) return html('<p class="empty-inline prior-audio">Nuk ka audiometri të mëparshme nga vizitat e përfunduara.</p>');
   const previousFields = draftFor(visit, store).fields;
-  return `<details class="audio-comparison">
+  return html`<details class="audio-comparison">
     <summary>Krahaso me audiometrinë e mëparshme</summary>
     <div class="section-head comparison-note"><p class="subtle">Pragjet në dB HL. NR: pa përgjigje.</p>
       <a class="button outline" href="${route(visit.id, 'raporti', '', 'audio')}">Hap raportin e mëparshëm</a></div>
@@ -606,8 +620,8 @@ function audioGlyph(side, type, masked = false) {
 }
 
 function audiogramPair(previousFields) {
-  return `<div class="audiogram-pair">${sides.map(([side, name, abbreviation]) =>
-    `<section class="audiogram-panel"><h3>${name} (${abbreviation})</h3>${chart(side, previousFields)}</section>`
+  return html`<div class="audiogram-pair">${sides.map(([side, name, abbreviation]) =>
+    html`<section class="audiogram-panel"><h3>${escape(t(name))} (${abbreviation})</h3>${chart(side, previousFields)}</section>`
   ).join('')}</div>`;
 }
 
@@ -621,23 +635,23 @@ function chart(side, previousFields) {
       return value?.level == null ? [] : [[frequencyX(hz), thresholdY(value.level), value]];
     }),
   }))).filter((series) => series.points.length);
-  return `<figure class="chart measurement-chart"><svg viewBox="0 0 375 216" aria-hidden="true">
+  return html`<figure class="chart measurement-chart"><svg viewBox="0 0 375 216" aria-hidden="true">
     <text x="54" y="10">dB HL</text><text x="358" y="211" text-anchor="end">Hz</text>
     ${[-10, 0, 20, 40, 60, 80, 100, 120].map((db) => {
       const y = thresholdY(db);
-      return `<path class="gridline" d="M54 ${y}h290"/><text x="45" y="${y + 4}" text-anchor="end">${db}</text>`;
+      return html`<path class="gridline" d="M54 ${y}h290"/><text x="45" y="${y + 4}" text-anchor="end">${db}</text>`;
     }).join('')}
-    ${frequencies.map((hz) => `<path class="gridline" d="M${frequencyX(hz)} 15v159"/>
-      ${hz === 3000 || hz === 6000 ? '' : `<text x="${frequencyX(hz)}" y="195" text-anchor="middle">${hz}</text>`}`).join('')}
+    ${frequencies.map((hz) => html`<path class="gridline" d="M${frequencyX(hz)} 15v159"/>
+      ${hz === 3000 || hz === 6000 ? '' : html`<text x="${frequencyX(hz)}" y="195" text-anchor="middle">${hz}</text>`}`).join('')}
     ${points.map(({ type, prior, points: series }) => series.map(([x, y, value]) => {
       const isRight = side === 'ad';
       const glyph = audioGlyph(side, type, value.masked);
-      return `<g><text class="audio-symbol ${side}${prior ? ' previous-point' : ''}" x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central">${prior ? '◇' : glyph}</text>
-        ${value.noResponse && !prior ? `<text class="audio-symbol ${side}" x="${x + (isRight ? -7 : 7)}" y="${y + 12}" text-anchor="middle">${isRight ? '↙' : '↘'}</text>` : ''}</g>`;
+      return html`<g><text class="audio-symbol ${side}${prior ? ' previous-point' : ''}" x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central">${prior ? '◇' : glyph}</text>
+        ${value.noResponse && !prior ? html`<text class="audio-symbol ${side}" x="${x + (isRight ? -7 : 7)}" y="${y + 12}" text-anchor="middle">${isRight ? '↙' : '↘'}</text>` : ''}</g>`;
     }).join('')).join('')}
-    </svg><figcaption>${previousFields ? 'Rombi shënon matjen e mëparshme. Tabela e dallon anën dhe llojin.' :
-      `Ajër ${audioGlyph(side, 'air')} · Kockë ${audioGlyph(side, 'bone')} · Me maskim ${audioGlyph(side, 'air', true)} ${audioGlyph(side, 'bone', true)} · Shigjeta: pa përgjigje.`}
-    ${points.length ? '' : '<span class="legend">Grafiku pret pragjet numerike të vizitës.</span>'}</figcaption></figure>`;
+    </svg><figcaption>${previousFields ? t('Rombi shënon matjen e mëparshme. Tabela e dallon anën dhe llojin.') :
+      `${t('Ajër')} ${audioGlyph(side, 'air')} ${t('· Kockë')} ${audioGlyph(side, 'bone')} ${t('· Me maskim')} ${audioGlyph(side, 'air', true)} ${audioGlyph(side, 'bone', true)} ${t('· Shigjeta: pa përgjigje.')}`}
+    ${points.length ? '' : html('<span class="legend">Grafiku pret pragjet numerike të vizitës.</span>')}</figcaption></figure>`;
 }
 
 function parseTrace(raw = '') {
@@ -666,18 +680,18 @@ function tympanogram() {
   const x = (pressure) => 54 + (pressure - pressureMin) / (pressureMax - pressureMin) * 290;
   const y = (volume) => 175 - (volume - volumeMin) / (volumeMax - volumeMin) * 153;
   const ticks = (min, max) => Array.from({ length: 6 }, (_, index) => min + (max - min) * index / 5);
-  const number = new Intl.NumberFormat('sq', { maximumFractionDigits: 2, useGrouping: false });
-  return `<figure class="chart measurement-chart tympanogram"><svg viewBox="0 0 375 216" aria-hidden="true">
+  const number = new Intl.NumberFormat(language, { maximumFractionDigits: 2, useGrouping: false });
+  return html`<figure class="chart measurement-chart tympanogram"><svg viewBox="0 0 375 216" aria-hidden="true">
     <text x="15" y="14">mL</text><text x="358" y="213" text-anchor="end">daPa</text>
-    ${ticks(volumeMin, volumeMax).map((value) => `<path class="gridline" d="M54 ${y(value)}h290"/>
+    ${ticks(volumeMin, volumeMax).map((value) => html`<path class="gridline" d="M54 ${y(value)}h290"/>
       <text x="45" y="${y(value) + 4}" text-anchor="end">${number.format(value)}</text>`).join('')}
-    ${ticks(pressureMin, pressureMax).map((value) => `<path class="gridline" d="M${x(value)} 22v153"/>
+    ${ticks(pressureMin, pressureMax).map((value) => html`<path class="gridline" d="M${x(value)} 22v153"/>
       <text x="${x(value)}" y="195" text-anchor="middle">${number.format(value)}</text>`).join('')}
-    ${channels.map(({ side, points }) => points?.length ? `<g class="trace ${side}">
+    ${channels.map(({ side, points }) => points?.length ? html`<g class="trace ${side}">
       <polyline points="${points.map(([p, v]) => `${x(p)},${y(v)}`).join(' ')}"/>
-      ${points.map(([p, v]) => `<circle cx="${x(p)}" cy="${y(v)}" r="3"/>`).join('')}</g>` : '').join('')}
+      ${points.map(([p, v]) => html`<circle cx="${x(p)}" cy="${y(v)}" r="3"/>`).join('')}</g>` : '').join('')}
     </svg><figcaption>Vijë e plotë: djathtas (AD). Vijë e ndërprerë: majtas (AS). Grafik nga pikat e futura.</figcaption>
-    ${channels.filter(({ points }) => points === null).map(({ name }) => `<p class="input-error">${name}: përdor një rresht për çdo çift daPa; mL me presione të ndryshme.</p>`).join('')}
+    ${channels.filter(({ points }) => points === null).map(({ name }) => html`<p class="input-error">${t(name)}: përdor një rresht për çdo çift daPa; mL me presione të ndryshme.</p>`).join('')}
     </figure>`;
 }
 
@@ -689,16 +703,21 @@ function parseAudiometry(raw) {
   return level >= -10 && level <= 120 ? { level, masked: Boolean(match[2]), noResponse: Boolean(match[3]) } : null;
 }
 
+function diagnosisLabel(entry) {
+  const original = codes.find(([code]) => code === entry.code)?.[1];
+  return original && original === entry.label ? t(original) : entry.label;
+}
+
 function diagnosisList(allowEdit = false) {
-  if (!activeDraft.diagnoses.length) return '<p class="empty-inline">Ende s’ka diagnoza të shënuara.</p>';
-  return `<ul class="clinical-list">${activeDraft.diagnoses.map((entry, index) => `<li>
-    <div><strong>${escape(entry.label)}</strong><small>${escape([entry.code, entry.side, entry.certainty].filter(Boolean).join(' / '))}</small></div>
-    ${allowEdit ? `<button class="button quiet" data-remove="${index}" aria-label="Hiq ${escape(entry.label)}">Hiq</button>` : ''}</li>`).join('')}</ul>`;
+  if (!activeDraft.diagnoses.length) return html('<p class="empty-inline">Ende s’ka diagnoza të shënuara.</p>');
+  return html`<ul class="clinical-list">${activeDraft.diagnoses.map((entry, index) => html`<li>
+    <div><strong>${escape(diagnosisLabel(entry))}</strong><small>${escape([entry.code, t(entry.side), t(entry.certainty)].filter(Boolean).join(' / '))}</small></div>
+    ${allowEdit ? html`<button class="button quiet" data-remove="${index}" aria-label="Hiq ${escape(diagnosisLabel(entry))}">Hiq</button>` : ''}</li>`).join('')}</ul>`;
 }
 
 function diagnoses() {
-  return `<section class="content-section"><h2>Diagnozat e vizitës</h2>${diagnosisList(!activeDraft.finalizedAt)}
-    ${activeDraft.finalizedAt ? '' : `<form id="diagnosis-form" class="diagnosis-form">
+  return html`<section class="content-section"><h2>Diagnozat e vizitës</h2>${diagnosisList(!activeDraft.finalizedAt)}
+    ${activeDraft.finalizedAt ? '' : html`<form id="diagnosis-form" class="diagnosis-form">
       <label class="field"><span>Kërko diagnozën</span><input id="code-search" type="search" placeholder="Shkruaj kodin ICD-10 ose emrin"></label>
       <div id="code-results" class="code-results" role="group" aria-label="Rezultatet e kërkimit"></div>
       <p id="chosen-code" class="subtle" role="status">Katalog demonstrues. Mund të shkruash edhe diagnozën me tekst.</p>
@@ -711,7 +730,7 @@ function diagnoses() {
       <button class="button outline" type="button" data-clear-diagnosis hidden>Pastro draftin</button>
       </div>
     </form>`}
-    ${activeDraft.fields.templateDiagnosis ? `<div class="single-line">
+    ${activeDraft.fields.templateDiagnosis ? html`<div class="single-line">
        ${field('templateDiagnosis', 'Diagnozat e propozuara nga shablloni', 'Verifiko para regjistrimit', true)}</div>` : ''}
     <div class="single-line">${field('noDiagnosis', 'Arsyetimi kur s’ka diagnozë', 'Dokumento pse nuk është shënuar diagnozë', true)}</div>
     ${chartCheckbox('chartDiagnosis', 'Shto diagnozat te problemet aktive të pacientit pas përfundimit')}
@@ -719,12 +738,12 @@ function diagnoses() {
 }
 
 function chartCheckbox(key, label) {
-  return `<label class="visit-checkbox"><input type="checkbox" data-field="${key}"
-    ${activeDraft.fields[key] === 'yes' ? 'checked' : ''} ${activeDraft.finalizedAt ? 'disabled' : ''}>${label}</label>`;
+  return html`<label class="visit-checkbox"><input type="checkbox" data-field="${key}"
+    ${activeDraft.fields[key] === 'yes' ? 'checked' : ''} ${activeDraft.finalizedAt ? 'disabled' : ''}>${escape(t(label))}</label>`;
 }
 
 function plan() {
-  return `<section class="content-section"><h2>Plani i vizitës</h2>
+  return html`<section class="content-section"><h2>Plani i vizitës</h2>
     <div class="form-grid">
       ${field('assessment', 'Vlerësimi klinik', 'Përmbledh vlerësimin', true)}
       ${field('therapy', 'Terapia', 'Shëno terapinë e vendosur', true)}
@@ -751,37 +770,37 @@ function plan() {
 }
 
 function testStatus(test) {
-  if (test.review) return 'Shqyrtuar';
-  return test.result ? 'Për shqyrtim' : 'Në pritje të rezultatit';
+  if (test.review) return t('Shqyrtuar');
+  return test.result ? t('Për shqyrtim') : t('Në pritje të rezultatit');
 }
 
 function visitResults() {
   const tests = (readStore().tests ?? []).filter((test) => test.visitId === activeVisit.id);
-  return `<section class="content-section results">
+  return html`<section class="content-section results">
     <div class="section-head"><h2>Ekzaminimet e kërkuara</h2>
       <a class="button outline" href="#faqe=radha-e-rezultateve">Radha e rezultateve</a></div>
-    ${activeDraft.finalizedAt ? '' : `<form class="result-form" data-result-action="request">
+    ${activeDraft.finalizedAt ? '' : html`<form class="result-form" data-result-action="request">
       <label class="field"><span>Emri i ekzaminimit</span><input name="name" maxlength="120" required></label>
       <p class="result-error input-error" role="alert"></p>
       <button type="submit" class="button primary">Regjistro kërkesën</button>
     </form>`}
-    ${tests.length ? tests.map(renderTest).join('') : '<p class="empty-inline">Nuk ka kërkesa për ekzaminim për këtë vizitë.</p>'}
+    ${tests.length ? tests.map(renderTest).join('') : html('<p class="empty-inline">Nuk ka kërkesa për ekzaminim për këtë vizitë.</p>')}
   </section>`;
 }
 
 function renderTest(test) {
   let content;
   if (!test.result) {
-    content = `<form data-result-action="receive" data-test-id="${test.id}">
+    content = html`<form data-result-action="receive" data-test-id="${test.id}">
       <label class="field"><span>Rezultati i ekzaminimit</span><textarea name="result" rows="3" required maxlength="3000"></textarea></label>
       <p class="result-error input-error" role="alert"></p>
       <button type="submit" class="button outline">Ruaj rezultatin</button></form>`;
   } else {
-    const result = `<dl class="report-fields result-note"><div><dt>Rezultati i regjistruar</dt><dd>${escape(test.result)}</dd></div></dl>`;
-    content = test.review ? result + `<dl class="report-fields result-note">
-      <div><dt>Vendimi për ndjekje</dt><dd>${test.review.decision === 'follow-up' ? 'Duhet ndjekje' : 'Nuk duhet ndjekje'}</dd></div>
-      ${test.review.action ? `<div><dt>Veprimi i planifikuar</dt><dd>${escape(test.review.action)}</dd></div>` : ''}</dl>` :
-      result + `<form data-result-action="review" data-test-id="${test.id}">
+    const result = html`<dl class="report-fields result-note"><div><dt>Rezultati i regjistruar</dt><dd>${escape(test.result)}</dd></div></dl>`;
+    content = test.review ? result + html`<dl class="report-fields result-note">
+      <div><dt>Vendimi për ndjekje</dt><dd>${t(test.review.decision === 'follow-up' ? 'Duhet ndjekje' : 'Nuk duhet ndjekje')}</dd></div>
+      ${test.review.action ? html`<div><dt>Veprimi i planifikuar</dt><dd>${escape(test.review.action)}</dd></div>` : ''}</dl>` :
+      result + html`<form data-result-action="review" data-test-id="${test.id}">
         <label class="field"><span>Vendimi për ndjekje</span><select name="decision" aria-label="Vendimi për ndjekje" required>
           <option value="">Zgjidh vendimin</option><option value="follow-up">Duhet ndjekje</option><option value="no-follow-up">Nuk duhet ndjekje</option>
         </select></label>
@@ -789,8 +808,8 @@ function renderTest(test) {
         <p class="result-error input-error" role="alert"></p>
         <button type="submit" class="button primary">Shëno si të shqyrtuar</button></form>`;
   }
-  return `<section class="result-record" id="test-${test.id}">
-    <div class="section-head"><h3>${escape(test.name)}</h3><span class="status">${testStatus(test)}</span></div>${content}
+  return html`<section class="result-record" id="test-${test.id}">
+    <div class="section-head"><h3>${escape(test.name)}</h3><span class="status">${escape(testStatus(test))}</span></div>${content}
   </section>`;
 }
 
@@ -799,14 +818,14 @@ function resultsInbox() {
   const byId = new Map(allVisits(store).map((visit) => [visit.id, visit]));
   const tests = (store.tests ?? []).filter((test) => byId.has(test.visitId))
     .sort((a, b) => Number(Boolean(a.review)) - Number(Boolean(b.review)) || Number(Boolean(b.result)) - Number(Boolean(a.result)));
-  return `<section class="directory"><h1>Radha e rezultateve</h1>
+  return html`<section class="directory"><h1>Radha e rezultateve</h1>
     <p class="subtle">Rezultatet për shqyrtim shfaqen të parat.</p>
-    ${tests.length ? `<ul class="directory-list">${tests.map((test) => {
+    ${tests.length ? html`<ul class="directory-list">${tests.map((test) => {
       const visit = byId.get(test.visitId);
-      return `<li><a href="${route(visit.id, 'rezultatet', test.id)}">
+      return html`<li><a href="${route(visit.id, 'rezultatet', test.id)}">
         <span><strong>${escape(test.name)}</strong><small>${escape(visit.name)} / ${visit.birth} / ${dateLabel(visit.day)}</small></span>
-        <span>${testStatus(test)} ${icon('arrow')}</span></a></li>`;
-    }).join('')}</ul>` : '<p class="empty-inline">Nuk ka kërkesa të regjistruara. Shto një kërkesë nga vizita.</p>'}
+        <span>${escape(testStatus(test))} ${icon('arrow')}</span></a></li>`;
+    }).join('')}</ul>` : html('<p class="empty-inline">Nuk ka kërkesa të regjistruara. Shto një kërkesë nga vizita.</p>')}
   </section>`;
 }
 
@@ -834,17 +853,17 @@ async function saveResultForm(form) {
   if (action === 'request') {
     const name = data.get('name').trim();
     if (!name || draftFor(activeVisit, store).finalizedAt) {
-      error.textContent = name ? 'Vizita u mbyll. Kërkesa e re nuk u ruajt.' : 'Shëno emrin e ekzaminimit.';
+      error.textContent = name ? t('Vizita u mbyll. Kërkesa e re nuk u ruajt.') : t('Shëno emrin e ekzaminimit.');
       return;
     }
     entry = { id: crypto.randomUUID(), visitId: activeVisit.id, name, requestedAt: now };
   } else if (!existing || existing.review || Boolean(existing.result) !== (action === 'review')) {
-    error.textContent = 'Kërkesa ka ndryshuar. Rihap vizitën për të parë gjendjen e fundit.';
+    error.textContent = t('Kërkesa ka ndryshuar. Rihap vizitën për të parë gjendjen e fundit.');
     return;
   } else if (action === 'receive') {
     const result = data.get('result').trim();
     if (!result) {
-      error.textContent = 'Shëno rezultatin përpara ruajtjes.';
+      error.textContent = t('Shëno rezultatin përpara ruajtjes.');
       return;
     }
     entry = { ...existing, result, receivedAt: now };
@@ -852,7 +871,7 @@ async function saveResultForm(form) {
     const decision = data.get('decision');
     const note = data.get('action').trim();
     if (!['follow-up', 'no-follow-up'].includes(decision) || (decision === 'follow-up' && !note)) {
-      error.textContent = 'Zgjidh vendimin dhe shëno veprimin kur duhet ndjekje.';
+      error.textContent = t('Zgjidh vendimin dhe shëno veprimin kur duhet ndjekje.');
       return;
     }
     entry = { ...existing, review: { decision, action: note, reviewedAt: now } };
@@ -871,35 +890,54 @@ function history() {
   const completed = allVisits(store).filter((visit) => visit.patientId === activeVisit.patientId &&
     visit.id !== activeVisit.id && chronological(visit, activeVisit) < 0 && draftFor(visit, store).finalizedAt)
     .sort((a, b) => chronological(b, a));
-  return `<section class="content-section"><h2>Historiku i pacientit</h2>
-    ${rows.length || completed.length ? `<ul class="clinical-list">
-    ${completed.map((visit) => `<li><div><strong>${escape(visit.reason)}</strong><small>${dateLabel(visit.day)}</small></div>
+  return html`<section class="content-section"><h2>Historiku i pacientit</h2>
+    ${rows.length || completed.length ? html`<ul class="clinical-list">
+    ${completed.map((visit) => html`<li><div><strong>${escape(visitReason(visit))}</strong><small>${dateLabel(visit.day)}</small></div>
       <a class="button outline" href="${route(visit.id, 'raporti')}">Hap raportin</a></li>`).join('')}
-    ${rows.map(([date, title, text]) => `<li><div><strong>${title}</strong><small>${date}</small><p>${text}</p></div></li>`).join('')}</ul>` :
-      '<p class="empty-inline">Nuk ka vizita të mëparshme në dosjen demonstruese.</p>'}</section>`;
+    ${rows.map(([date, title, text]) => html`<li><div><strong>${escape(t(title))}</strong><small>${date}</small><p>${escape(t(text))}</p></div></li>`).join('')}</ul>` :
+      html('<p class="empty-inline">Nuk ka vizita të mëparshme në dosjen demonstruese.</p>')}</section>`;
+}
+
+function reportValue(key) {
+  const value = documentedValue(activeDraft, key);
+  const [, earKey] = /^(?:ad|as)-(.+)$/.exec(key) ?? [];
+  const structured = earOptions[earKey === 'perforation-location' ? 'location' : earKey ?? key] ??
+    Object.values(examFields).flat().find(([id]) => id === (earKey ?? key))?.[2] ??
+    audioContextFields.find(([id]) => id === key)?.[2];
+  if ((Array.isArray(structured) && structured.includes(value)) || ['visitMode', 'followUpStatus'].includes(key)) return t(value);
+  if (key === 'complaint' && value === activeVisit.seed?.complaint) return t(value);
+  return value;
 }
 
 function reportEntries(entries) {
   const rows = entries.filter(([key]) => hasField(key));
-  return rows.length ? `<dl class="report-fields">${rows.map(([key, label]) =>
-    `<div><dt>${escape(label)}</dt><dd>${escape(documentedValue(activeDraft, key))}</dd></div>`,
+  return rows.length ? html`<dl class="report-fields">${rows.map(([key, label]) =>
+    html`<div><dt>${escape(t(label))}</dt><dd>${escape(reportValue(key))}</dd></div>`,
   ).join('')}</dl>` : '';
 }
 
 function reportGroup(title, entries) {
   const records = reportEntries(entries);
-  return records ? `<section class="report-block"><h3>${title}</h3>${records}</section>` : '';
+  return records ? html`<section class="report-block"><h3>${escape(t(title))}</h3>${records}</section>` : '';
 }
 
 function hasField(key) {
   return Boolean(documentedValue(activeDraft, key).trim());
 }
 
+function templateLine(key, label, locale) {
+  const name = t(label, locale);
+  if (key === 'complaint') return t('Shabllon demonstrues për anamnezën:', locale) + ' ' + name + '.';
+  if (key === 'therapy') return t('Shabllon demonstrues –', locale) + ' ' + name + ': ' +
+    t('plotëso terapinë e verifikuar.', locale);
+  return name;
+}
+
 function documentedValue(draft, key) {
   const text = draft.fields[key] ?? '';
   if (key !== 'complaint' && key !== 'therapy') return text;
-  const placeholders = new Set(examShortcuts.map(([label]) => key === 'complaint' ?
-    `Shabllon demonstrues për anamnezën: ${label}.` : `Shabllon demonstrues – ${label}: plotëso terapinë e verifikuar.`));
+  const placeholders = new Set(examShortcuts.flatMap(([label]) =>
+    ['sq', 'en'].map((locale) => templateLine(key, label, locale))));
   return text.split('\n').filter((line) => !placeholders.has(line)).join('\n');
 }
 
@@ -910,14 +948,14 @@ function hasPendingDiagnosis(draft) {
 function audioEntries() {
   return [
     ...thresholdEntries(),
-    ...sides.flatMap(([side, name]) => speechFields.map(([key, label]) => [side + '-' + key, name + ', ' + label])),
+    ...sides.flatMap(([side, name]) => speechFields.map(([key, label]) => [side + '-' + key, t(name) + ', ' + t(label)])),
     ...audioContextFields,
   ];
 }
 
 function thresholdEntries() {
   return sides.flatMap(([side, name]) => audioTypes.flatMap(([type, label]) =>
-    frequencies.map((hz) => [`${side}-${type}-${hz}`, `${name}, ${label.toLowerCase()}, ${hz} Hz`]),
+    frequencies.map((hz) => [`${side}-${type}-${hz}`, `${t(name)}, ${t(label).toLowerCase()}, ${hz} Hz`]),
   ));
 }
 
@@ -941,27 +979,27 @@ function otoscopyReport() {
     const marked = status === 'present' ? layout.flatMap(([key], index) =>
       activeDraft.fields[side + '-quadrant-' + key] === 'yes' ? [index] : [],
     ) : [];
-    const location = marked.map((index) => layout[index][1]).join(', ');
+    const location = marked.map((index) => t(layout[index][1])).join(', ');
     if (!findings && !status) return '';
-    return `<section class="report-block"><h3>Otoskopia ${name.toLowerCase()}</h3>
-      ${status ? `<dl class="report-fields">
-        <div><dt>Perforimi</dt><dd>${perforationStates[status]}</dd></div>
-        ${location ? `<div><dt>Kuadrantet e prekura</dt><dd>${location}</dd></div>` : ''}
+    return html`<section class="report-block"><h3>Otoskopia ${t(name).toLowerCase()}</h3>
+      ${status ? html`<dl class="report-fields">
+        <div><dt>Perforimi</dt><dd>${escape(t(perforationStates[status]))}</dd></div>
+        ${location ? html`<div><dt>Kuadrantet e prekura</dt><dd>${location}</dd></div>` : ''}
       </dl>` : ''}
-      ${marked.length ? `<div class="report-membrane">${membraneDiagram(side, marked)}</div>` : ''}
+      ${marked.length ? html`<div class="report-membrane">${membraneDiagram(side, marked)}</div>` : ''}
       ${findings}</section>`;
   }).join('');
-  return (bilateral ? `<div class="report-bilateral">${bilateral}</div>` : '') + reportGroup('Provat e dëgjimit', [['weber', 'Weber']]);
+  return (bilateral ? html`<div class="report-bilateral">${bilateral}</div>` : '') + reportGroup('Provat e dëgjimit', [['weber', 'Weber']]);
 }
 
 function reportTable(title, columns, rows) {
   const present = rows.filter(([, ...values]) => values.some((value) => value?.trim()));
   if (!present.length) return '';
-  return `<table class="measurement-table">
-    <caption>${escape(title)}</caption><thead><tr><th scope="col">Matja</th>
-    ${columns.map((column) => `<th scope="col">${escape(column)}</th>`).join('')}</tr></thead>
-    <tbody>${present.map(([label, ...values]) => `<tr><th scope="row">${escape(label)}</th>
-      ${values.map((value) => `<td>${escape(value?.trim() || '—')}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  return html`<table class="measurement-table">
+    <caption>${escape(t(title))}</caption><thead><tr><th scope="col">Matja</th>
+    ${columns.map((column) => html`<th scope="col">${escape(t(column))}</th>`).join('')}</tr></thead>
+    <tbody>${present.map(([label, ...values]) => html`<tr><th scope="row">${escape(t(label))}</th>
+      ${values.map((value) => html`<td>${escape(value?.trim() || '—')}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 }
 
 function hearingReport() {
@@ -973,7 +1011,7 @@ function hearingReport() {
 }
 
 function patientReportHeader(title, draft) {
-  return `<header><span>${clinicMode ? 'Version pilot • ' + escape(clinic.profile.clinic) : 'Shembull demonstrues'}${draft ? ' / Draft' : ''}</span><h2>${title}</h2>
+  return html`<header><span>${clinicMode ? t('Version pilot •') + ' ' + escape(clinic.profile.clinic) : t('Shembull demonstrues')}${draft ? ' / Draft' : ''}</span><h2>${escape(t(title))}</h2>
     <dl class="report-identity">
       <div><dt>Pacienti</dt><dd>${escape(activeVisit.name)}</dd></div>
       <div><dt>Datëlindja</dt><dd>${activeVisit.birth}</dd></div>
@@ -1010,8 +1048,8 @@ function planDocument(type) {
 }
 
 function documentMenu(type) {
-  return `<nav class="exam-nav report-nav" aria-label="Dokumentet e specializuara">
-    ${specializedLinks.map(([key, label]) => `<a href="${route(activeVisit.id, 'dokumente', key)}" ${key === type ? 'aria-current="page"' : ''}>${label}</a>`).join('')}
+  return html`<nav class="exam-nav report-nav" aria-label="Dokumentet e specializuara">
+    ${specializedLinks.map(([key, label]) => html`<a href="${route(activeVisit.id, 'dokumente', key)}" ${key === type ? 'aria-current="page"' : ''}>${escape(t(label))}</a>`).join('')}
     <a href="${route(activeVisit.id, 'raporti')}">Raporti ORL A4</a>
   </nav>`;
 }
@@ -1033,15 +1071,15 @@ function documentDraft(kind) {
 
 function documentInput(key, label, type, value = '') {
   const name = `name="${key}"`;
-  const input = Array.isArray(type) ? `<select ${name} aria-label="${label}"><option value="">Zgjidhni…</option>
-    ${type.map((choice) => `<option ${value === choice ? 'selected' : ''}>${choice}</option>`).join('')}</select>` :
-    type === 'area' ? `<textarea ${name} maxlength="1500">${escape(value)}</textarea>` :
-      `<input ${name} type="${type}" ${type === 'number' ? 'min="1" max="365"' : ''} value="${escape(value)}">`;
-  return `<label class="field"><span>${label}</span>${input}</label>`;
+  const input = Array.isArray(type) ? html`<select ${name} aria-label="${escape(t(label))}"><option value="">Zgjidhni…</option>
+    ${type.map((choice) => html`<option value="${escape(choice)}" ${value === choice ? 'selected' : ''}>${escape(t(choice))}</option>`).join('')}</select>` :
+    type === 'area' ? html`<textarea ${name} maxlength="1500">${escape(value)}</textarea>` :
+      html`<input ${name} type="${type}" ${type === 'number' ? 'min="1" max="365"' : ''} value="${escape(value)}">`;
+  return html`<label class="field"><span>${escape(t(label))}</span>${input}</label>`;
 }
 
 function documentSheet(title, body) {
-  return `<article class="report-sheet" aria-label="Parapamja e dokumentit">
+  return html`<article class="report-sheet" aria-label="Parapamja e dokumentit">
     ${patientReportHeader(title, true)}${body}</article>`;
 }
 
@@ -1055,8 +1093,8 @@ function specializedDocument(kind) {
   if (certificate) {
     const fields = certificateFieldsFor(kind);
     const noteLabel = kind === 'referim' ? 'Arsyeja e udhëzimit / pyetja për specialistin' : 'Shënim / qëllimi';
-    const note = `<div><dt>${noteLabel}</dt><dd>${escape(draft.note)}</dd></div>`;
-    editor = `<form id="document-form" data-kind="${kind}" class="document-editor">
+    const note = html`<div><dt>${escape(t(noteLabel))}</dt><dd>${escape(draft.note)}</dd></div>`;
+    editor = html`<form id="document-form" data-kind="${kind}" class="document-editor">
       <div class="form-grid">${fields.map(([key, label, type]) => documentInput(key, label, type, draft[key])).join('')}</div>
       ${documentInput('note', noteLabel, 'area', draft.note)}
       <label class="visit-checkbox"><input type="checkbox" name="includeDiagnosis" value="yes" ${draft.includeDiagnosis === 'yes' ? 'checked' : ''}> Shëno diagnozën në vërtetim</label>
@@ -1064,24 +1102,24 @@ function specializedDocument(kind) {
       <div class="directory-actions"><button class="button outline" type="submit" value="preview">Përditëso parapamjen</button>
       <button class="button primary" type="submit" value="print">Ruaj dhe printo</button></div>
     </form>`;
-    body = `<dl class="report-fields">${fields.filter(([key]) => draft[key]).map(([key, label, type]) =>
-      `<div><dt>${label}</dt><dd>${type === 'date' && isDay(draft[key]) ? dateLabel(draft[key]) : escape(draft[key])}</dd></div>`,
+    body = html`<dl class="report-fields">${fields.filter(([key]) => draft[key]).map(([key, label, type]) =>
+      html`<div><dt>${escape(t(label))}</dt><dd>${type === 'date' && isDay(draft[key]) ? dateLabel(draft[key]) : escape(Array.isArray(type) ? t(draft[key]) : draft[key])}</dd></div>`,
     ).join('')}${draft.note?.trim() ? note : ''}</dl>`;
     if (draft.includeDiagnosis === 'yes' && activeDraft.diagnoses.length) body += diagnosisList();
     if (kind === 'zhurme' && audioEntries().some(([key]) => hasField(key))) body += hearingReport();
   } else if (kind === 'analizat') {
     const tests = (readStore().tests ?? []).filter((entry) => entry.visitId === activeVisit.id);
     ready = tests.length > 0;
-    body = ready ? `<ul>${tests.map((entry) => `<li>${escape(entry.name)}</li>`).join('')}</ul>` : '<p>Nuk ka analiza të kërkuara.</p>';
+    body = ready ? html`<ul>${tests.map((entry) => html`<li>${escape(entry.name)}</li>`).join('')}</ul>` : html('<p>Nuk ka analiza të kërkuara.</p>');
   } else {
     ready = hasField('therapy');
-    body = ready ? reportGroup('Terapia e shënuar nga mjeku', [['therapy', 'Terapia']]) : '<p>Nuk ka terapi të shënuar te Plani.</p>';
+    body = ready ? reportGroup('Terapia e shënuar nga mjeku', [['therapy', 'Terapia']]) : html('<p>Nuk ka terapi të shënuar te Plani.</p>');
   }
-  return `<section class="content-section report-content">
-    <div class="section-head"><h2>Dokumentet</h2>${!certificate && ready ? '<button class="button outline" type="button" data-print>Printo</button>' : ''}</div>
+  return html`<section class="content-section report-content">
+    <div class="section-head"><h2>Dokumentet</h2>${!certificate && ready ? html('<button class="button outline" type="button" data-print>Printo</button>') : ''}</div>
     ${documentMenu(kind)}
-    ${certificate ? `<label class="field document-kind"><span>Lloji i vërtetimit</span><select id="certificate-kind" aria-label="Lloji i vërtetimit">
-      ${certificateKinds.map(([key, label]) => `<option value="${key}" ${key === kind ? 'selected' : ''}>${label}</option>`).join('')}
+    ${certificate ? html`<label class="field document-kind"><span>Lloji i vërtetimit</span><select id="certificate-kind" aria-label="Lloji i vërtetimit">
+      ${certificateKinds.map(([key, label]) => html`<option value="${key}" ${key === kind ? 'selected' : ''}>${escape(t(label))}</option>`).join('')}
     </select></label>` : ''}
     ${editor}${documentSheet(title, body)}
   </section>`;
@@ -1111,11 +1149,11 @@ function saveCertificate(form, printing = false, waitForServer = true) {
   const values = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
   const error = form.querySelector('.result-error');
   if (printing && certificateFieldsFor(kind).some(([key]) => !values[key])) {
-    error.textContent = 'Plotëso fushat e vërtetimit para printimit.';
+    error.textContent = t('Plotëso fushat e vërtetimit para printimit.');
     return false;
   }
   if (printing && kind === 'zhurme' && !thresholdEntries().some(([key]) => parseAudiometry(activeDraft.fields[key]?.trim())?.level != null)) {
-    error.textContent = 'Shëno matjet e audiometrisë përpara printimit.';
+    error.textContent = t('Shëno matjet e audiometrisë përpara printimit.');
     return false;
   }
   const store = readStore();
@@ -1137,42 +1175,42 @@ function report(type) {
     (type !== 'audio' || measurements) && (type !== 'tymp' || traceEntered));
   let body = '';
   if (type === 'audio') {
-    body = measurements ? hearingReport() : '<p>Shëno matjet në Audiometri për të plotësuar këtë raport.</p>';
+    body = measurements ? hearingReport() : html('<p>Shëno matjet në Audiometri për të plotësuar këtë raport.</p>');
   } else if (type === 'tymp') {
     body = traceEntered || malformedTrace ? tympanogram() + reportGroup('Pikat e regjistruara (daPa; mL)', sides.map(([side, name]) => [side + '-trace', name])) :
-      '<p>Shëno pikat e matjes te Timpanometria.</p>';
+      html('<p>Shëno pikat e matjes te Timpanometria.</p>');
   } else if (planReport) {
-    body = reportGroup(planReport.title, planReport.fields) + (planReport.ready ? '' : `<p>${planReport.missing}</p>`);
+    body = reportGroup(planReport.title, planReport.fields) + (planReport.ready ? '' : html`<p>${escape(t(planReport.missing))}</p>`);
   } else {
     body = reportGroup('Anamneza', [['complaint', 'Ankesa dhe anamneza']]) +
       otoscopyReport() +
-      (measurements ? `<section class="report-block"><h3>Audiometria</h3>${hearingReport()}</section>` : '') +
+      (measurements ? html`<section class="report-block"><h3>Audiometria</h3>${hearingReport()}</section>` : '') +
       reportTable('Timpanometria', ['Djathtas (AD)', 'Majtas (AS)'], examFields.timpanometria.map(([key, label]) =>
-        [label, ...sides.map(([side]) => activeDraft.fields[side + '-' + key])],
+        [label, ...sides.map(([side]) => reportValue(side + '-' + key))],
       )) +
-      (traceEntered || malformedTrace ? `<section class="report-block"><h3>Timpanogrami</h3>${tympanogram()}
+      (traceEntered || malformedTrace ? html`<section class="report-block"><h3>Timpanogrami</h3>${tympanogram()}
         ${reportEntries(sides.map(([side, name]) => [side + '-trace', name + ' (daPa; mL)']))}</section>` : '') +
       examSections.filter(([key]) => key in examFields && key !== 'timpanometria')
         .map(([key, label]) => reportGroup(label, examFields[key])).join('') +
-      (includedPhotos().length ? `<section class="report-block"><h3>Fotot e endoskopisë / otoskopisë</h3>
+      (includedPhotos().length ? html`<section class="report-block"><h3>Fotot e endoskopisë / otoskopisë</h3>
         <div class="report-photos">${includedPhotos().map(photoFigure).join('')}</div></section>` : '') +
-      `<section class="report-block"><h3>Diagnozat</h3>${activeDraft.diagnoses.length ? diagnosisList() :
-        reportEntries([['noDiagnosis', 'Arsyetimi kur s’ka diagnozë']]) || '<p>Ende s’ka diagnoza të shënuara.</p>'}</section>` +
+      html`<section class="report-block"><h3>Diagnozat</h3>${activeDraft.diagnoses.length ? diagnosisList() :
+        reportEntries([['noDiagnosis', 'Arsyetimi kur s’ka diagnozë']]) || html('<p>Ende s’ka diagnoza të shënuara.</p>')}</section>` +
       reportGroup('Plani', [['assessment', 'Vlerësimi klinik'], ['tests', 'Ekzaminime dhe udhëzime'], ...treatmentFields,
         ['visitMode', 'Lloji i vizitës'], ['followUpStatus', 'Kontrolla']]) +
       reportGroup('Udhëzimi për shërbim tjetër', referralFields);
   }
   const source = type === 'audio' || invalid ? route(activeVisit.id, 'ekzaminimi', 'audiometria') :
     type === 'tymp' || malformedTrace ? route(activeVisit.id, 'ekzaminimi', 'timpanometria') : route(activeVisit.id, 'plani', planReport?.focus);
-  return `<section class="content-section report-content">
+  return html`<section class="content-section report-content">
     <div class="section-head"><div><h2>Dokumentet e vizitës</h2><p class="subtle">Parapamje nga të dhënat e vizitës</p></div>
-      ${ready ? '<button class="button outline" type="button" data-print>Shtyp / Ruaj PDF</button>' :
-        activeDraft.finalizedAt ? '<span class="subtle">Dokumenti nuk u plotësua gjatë vizitës.</span>' :
-        pendingDiagnosis ? `<a class="button outline" href="${route(activeVisit.id, 'diagnozat')}">Shiko diagnozën në draft</a>` :
-        `<a class="button outline" href="${source}">Plotëso të dhënat</a>`}</div>
-    ${!ready && invalid ? `<p class="input-error">Vlerë e pavlefshme për ${invalid[1]}. Përdor −10 deri në 120, m për maskim ose nr për pa përgjigje.</p>` : ''}
+      ${ready ? html('<button class="button outline" type="button" data-print>Shtyp / Ruaj PDF</button>') :
+        activeDraft.finalizedAt ? html('<span class="subtle">Dokumenti nuk u plotësua gjatë vizitës.</span>') :
+        pendingDiagnosis ? html`<a class="button outline" href="${route(activeVisit.id, 'diagnozat')}">Shiko diagnozën në draft</a>` :
+        html`<a class="button outline" href="${source}">Plotëso të dhënat</a>`}</div>
+    ${!ready && invalid ? html`<p class="input-error">Vlerë e pavlefshme për ${invalid[1]}. Përdor −10 deri në 120, m për maskim ose nr për pa përgjigje.</p>` : ''}
     <nav class="exam-nav report-nav" aria-label="Lloji i dokumentit">${reportTypes.map(([key, label]) =>
-      `<a ${key === type ? 'aria-current="page"' : ''} href="${route(activeVisit.id, 'raporti', '', key)}">${label}</a>`,
+      html`<a ${key === type ? 'aria-current="page"' : ''} href="${route(activeVisit.id, 'raporti', '', key)}">${escape(t(label))}</a>`,
     ).join('')}<a href="${route(activeVisit.id, 'dokumente', 'receta')}">Dokumente të tjera</a></nav>
     <article class="report-sheet" aria-label="Parapamja e dokumentit">
       ${patientReportHeader(documentType, !activeDraft.finalizedAt)}
@@ -1183,27 +1221,27 @@ function report(type) {
 
 function allergySummary(patient) {
   const recorded = patient.allergyStatus === 'recorded' || (!patient.allergyStatus && patient.allergy !== 'Pa të dhëna');
-  return `<div class="allergy ${recorded ? '' : 'neutral'}">
-    ${icon(recorded ? 'alert' : 'report')}<div><strong>Alergjitë</strong><p>${escape(patient.allergy)}</p></div>
+  return html`<div class="allergy ${recorded ? '' : 'neutral'}">
+    ${icon(recorded ? 'alert' : 'report')}<div><strong>Alergjitë</strong><p>${escape(patient.allergyStatus === 'recorded' ? patient.allergy : t(patient.allergy))}</p></div>
   </div>`;
 }
 
 function visitContext() {
   const parts = [
-    ['diagnozat', 'Diagnozat', activeDraft.diagnoses.length ? activeDraft.diagnoses.map(({ label }) => label).join(', ') : 'Pa diagnozë të shënuar', 'person'],
-    ['raporti', 'Raporti', activeDraft.finalizedAt ? 'Dokumenti i vizitës' : 'Parapamje e draftit', 'report'],
-    ['historiku', 'Historiku', activeVisit.history.length ? 'Vizita e fundit: ' + activeVisit.history[0][0] : 'Pa vizita të mëparshme', 'clock'],
+    ['diagnozat', 'Diagnozat', activeDraft.diagnoses.length ? activeDraft.diagnoses.map(diagnosisLabel).join(', ') : t('Pa diagnozë të shënuar'), 'person'],
+    ['raporti', 'Raporti', activeDraft.finalizedAt ? t('Dokumenti i vizitës') : t('Parapamje e draftit'), 'report'],
+    ['historiku', 'Historiku', activeVisit.history.length ? t('Vizita e fundit:') + ' ' + activeVisit.history[0][0] : t('Pa vizita të mëparshme'), 'clock'],
   ];
-  return `<aside class="visit-context" aria-label="Konteksti i vizitës">
+  return html`<aside class="visit-context" aria-label="Konteksti i vizitës">
     ${allergySummary(activeVisit)}
     <section class="quick"><h2>Shkurtoret e vizitës</h2>
-      ${parts.map(([page, label, description, glyph]) => `<a href="${route(activeVisit.id, page)}">${icon(glyph)}<span><strong>${label}</strong><small>${escape(description)}</small></span>${icon('arrow')}</a>`).join('')}
+      ${parts.map(([page, label, description, glyph]) => html`<a href="${route(activeVisit.id, page)}">${icon(glyph)}<span><strong>${escape(t(label))}</strong><small>${escape(description)}</small></span>${icon('arrow')}</a>`).join('')}
     </section>
     <section class="visit-meta"><h2>Të dhënat e vizitës</h2>
-      <dl><div><dt>Arsyeja</dt><dd>${escape(activeVisit.reason)}</dd></div><div><dt>Lloji</dt><dd>${activeVisit.type}</dd></div><div><dt>Ora e terminit</dt><dd>${activeVisit.time}</dd></div></dl>
+      <dl><div><dt>Arsyeja</dt><dd>${escape(visitReason(activeVisit))}</dd></div><div><dt>Lloji</dt><dd>${escape(t(activeVisit.type))}</dd></div><div><dt>Ora e terminit</dt><dd>${activeVisit.time}</dd></div></dl>
     </section>
     <section class="visit-meta"><h2>Kartela mjekësore</h2>
-      <dl><div><dt>Problemet aktive</dt><dd>${escape(activeVisit.chronic || 'Pa të dhëna')}</dd></div><div><dt>Barnat e rregullta</dt><dd>${escape(activeVisit.regularMedication || 'Pa të dhëna')}</dd></div></dl>
+      <dl><div><dt>Problemet aktive</dt><dd>${escape(activeVisit.chronic || t('Pa të dhëna'))}</dd></div><div><dt>Barnat e rregullta</dt><dd>${escape(activeVisit.regularMedication || t('Pa të dhëna'))}</dd></div></dl>
       <a class="button outline" href="${patientRoute(activeVisit.patientId)}">Hap kartelën</a>
     </section>
   </aside>`;
@@ -1211,19 +1249,19 @@ function visitContext() {
 
 function saveMessage() {
   if (clinic) {
-    if (clinic.error) return 'Ndryshimet nuk u ruajtën';
-    if (clinic.dirty) return 'Duke ruajtur në klinikë…';
-    return activeDraft.finalizedAt ? 'Vizita është mbyllur' : 'Drafti është ruajtur në klinikë';
+    if (clinic.error) return t('Ndryshimet nuk u ruajtën');
+    if (clinic.dirty) return t('Duke ruajtur në klinikë…');
+    return activeDraft.finalizedAt ? t('Vizita është mbyllur') : t('Drafti është ruajtur në klinikë');
   }
-  if (storageError) return 'Ruajtja në pajisje nuk funksionon. Shënimet mbeten vetëm në këtë faqe.';
-  return activeDraft.finalizedAt ? 'Vizita është mbyllur' : 'Drafti ruhet në këtë shfletues';
+  if (storageError) return t('Ruajtja në pajisje nuk funksionon. Shënimet mbeten vetëm në këtë faqe.');
+  return activeDraft.finalizedAt ? t('Vizita është mbyllur') : t('Drafti ruhet në këtë shfletues');
 }
 
 function refreshChangedReport() {
   const latest = draftFor(activeVisit);
   if (JSON.stringify(latest) === JSON.stringify(activeDraft)) return false;
   render();
-  document.querySelector('#visit-error').textContent = 'Vizita ndryshoi në një skedë tjetër. Kontrollo dokumentin e përditësuar.';
+  document.querySelector('#visit-error').textContent = t('Vizita ndryshoi në një skedë tjetër. Kontrollo dokumentin e përditësuar.');
   const heading = workspace.querySelector('.editor h2');
   heading.setAttribute('tabindex', '-1');
   heading.focus();
@@ -1235,29 +1273,29 @@ function encounter(page, group, type) {
   const views = { ekzaminimi: () => exam(group), diagnozat: diagnoses, plani: plan, rezultatet: visitResults, raporti: () => report(type),
     dokumente: () => specializedDocument(documentKind), historiku: history, pagesa: checkout };
   const tabIcons = { ekzaminimi: 'ear', diagnozat: 'list', plani: 'check', rezultatet: 'vial', raporti: 'report', historiku: 'clock', pagesa: 'payment' };
-  return `<div class="visit-heading"><header class="patient">
+  return html`<div class="visit-heading"><header class="patient">
     <div class="patient-title">
       <span class="patient-initials" aria-hidden="true">${escape(initials(activeVisit.name))}</span>
       <div><h1>${escape(activeVisit.name)}</h1><p>${activeVisit.birth} <span class="meta-separator"></span> Kartela ${activeVisit.patientId}</p></div>
     </div>
-    <div class="visit-id"><span class="status">${icon(activeDraft.finalizedAt ? 'check' : 'clock')}${activeDraft.finalizedAt ? 'Vizitë e përfunduar' : 'Vizitë në punë'}</span><small>Vizita ${activeVisit.reference ?? activeVisit.id} / ${dateLabel(activeVisit.day)}</small></div>
+    <div class="visit-id"><span class="status">${icon(activeDraft.finalizedAt ? 'check' : 'clock')}${t(activeDraft.finalizedAt ? 'Vizitë e përfunduar' : 'Vizitë në punë')}</span><small>Vizita ${activeVisit.reference ?? activeVisit.id} / ${dateLabel(activeVisit.day)}</small></div>
   </header>
   <nav class="visit-nav" aria-label="Seksionet e vizitës">${(activeDraft.finalizedAt ? [...tabs, ['pagesa', 'Pagesa']] : tabs).map(([key, label]) =>
-    `<a ${key === page || (key === 'raporti' && page === 'dokumente') ? 'aria-current="page"' : ''} href="${route(activeVisit.id, key)}">${icon(tabIcons[key])}${label}</a>`,
+    html`<a ${key === page || (key === 'raporti' && page === 'dokumente') ? 'aria-current="page"' : ''} href="${route(activeVisit.id, key)}">${icon(tabIcons[key])}${escape(t(label))}</a>`,
   ).join('')}</nav></div>
   <div class="encounter"><div class="editor">${views[page]()}</div>${visitContext()}</div>
   <footer class="visit-footer"><span id="save-status" role="status">${icon('check')}${saveMessage()}</span>
     <span id="visit-error" role="alert"></span>
-    ${activeDraft.finalizedAt ? (page === 'raporti' ? `<a class="button outline" href="${route(activeVisit.id, 'pagesa')}">Hap faturën</a>` : '') : page === 'raporti' && type === 'orl'
-      ? '<button class="button primary" type="button" data-finish>Përfundo vizitën</button>'
-      : `<a class="button primary" href="${route(activeVisit.id, 'raporti')}">${page === 'raporti' ? 'Shiko raportin ORL' : 'Shiko raportin'} ${icon('arrow')}</a>`}
+    ${activeDraft.finalizedAt ? (page === 'raporti' ? html`<a class="button outline" href="${route(activeVisit.id, 'pagesa')}">Hap faturën</a>` : '') : page === 'raporti' && type === 'orl'
+      ? html('<button class="button primary" type="button" data-finish>Përfundo vizitën</button>')
+      : html`<a class="button primary" href="${route(activeVisit.id, 'raporti')}">${t(page === 'raporti' ? 'Shiko raportin ORL' : 'Shiko raportin')} ${icon('arrow')}</a>`}
   </footer>
   <dialog id="finish-dialog" aria-labelledby="finish-title"><form method="dialog">
     <h2 id="finish-title">Përfundo vizitën?</h2><p>Kontrollo pacientin dhe të dhënat e vizitës përpara konfirmimit.</p>
     <p><strong>${escape(activeVisit.name)}</strong><br>${activeVisit.birth} / ${activeVisit.patientId}</p>
     <p>Shënimet e kësaj vizite mbyllen për redaktim.</p>
     ${activeDraft.fields.chartDiagnosis || activeDraft.fields.chartTherapy ?
-      '<p>Shënimet e zgjedhura nga diagnozat ose terapia shtohen edhe në kartelën e pacientit.</p>' : ''}
+      html('<p>Shënimet e zgjedhura nga diagnozat ose terapia shtohen edhe në kartelën e pacientit.</p>') : ''}
     <div class="dialog-actions"><button class="button outline" autofocus value="cancel">Kthehu</button><button class="button primary" value="confirm">Konfirmo përfundimin</button></div>
   </form></dialog>`;
 }
@@ -1267,17 +1305,18 @@ function directory(page) {
   const archive = page === 'arkivi';
   const entries = archive ? allVisits(store).filter((visit) => draftFor(visit, store).finalizedAt)
     .sort((a, b) => chronological(b, a)) : allPatients(store);
-  return `<section class="directory"><div class="section-head"><h1>${archive ? 'Arkivi i raporteve' : 'Pacientët'}</h1>
-    ${archive ? '<div class="directory-actions"><a class="button outline" href="#faqe=radha-e-rezultateve">Radha e rezultateve</a><a class="button outline" href="#faqe=arka">Arka</a></div>' : '<a class="button primary" href="#faqe=regjistrimi">Regjistro pacient</a>'}</div>
-    <p class="subtle">${archive ? (clinicMode ? 'Raportet e vizitave të përfunduara në klinikë.' : 'Raportet e vizitave të përfunduara në këtë shfletues.') : clinicMode ? 'Kartelat e klinikës tënde.' : 'Kartelat e pacientëve demonstrues.'}</p>
-    ${entries.length ? `<ul class="directory-list">${entries.map((entry) => `<li><a href="${archive ? route(entry.id, 'raporti') : patientRoute(entry.patientId)}">
-      <span><strong>${escape(entry.name)}</strong><small>${entry.birth} / ${entry.patientId}</small></span><span>${archive ? dateLabel(entry.day) : 'Kartela'} ${icon('arrow')}</span></a></li>`).join('')}</ul>` :
-      archive ? '<p class="empty-inline">Përfundo një vizitë që raporti të shfaqet këtu.</p>' :
-      '<p class="empty-inline">Nuk ka pacientë të regjistruar.</p>'}
+  return html`<section class="directory"><div class="section-head"><h1>${t(archive ? 'Arkivi i raporteve' : 'Pacientët')}</h1>
+    ${archive ? html('<div class="directory-actions"><a class="button outline" href="#faqe=radha-e-rezultateve">Radha e rezultateve</a><a class="button outline" href="#faqe=arka">Arka</a></div>') : html('<a class="button primary" href="#faqe=regjistrimi">Regjistro pacient</a>')}</div>
+    <p class="subtle">${t(archive ? (clinicMode ? 'Raportet e vizitave të përfunduara në klinikë.' : 'Raportet e vizitave të përfunduara në këtë shfletues.') : clinicMode ? 'Kartelat e klinikës tënde.' : 'Kartelat e pacientëve demonstrues.')}</p>
+    ${entries.length ? html`<ul class="directory-list">${entries.map((entry) => html`<li><a href="${archive ? route(entry.id, 'raporti') : patientRoute(entry.patientId)}">
+      <span><strong>${escape(entry.name)}</strong><small>${entry.birth} / ${entry.patientId}</small></span><span>${archive ? dateLabel(entry.day) : t('Kartela')} ${icon('arrow')}</span></a></li>`).join('')}</ul>` :
+      archive ? html('<p class="empty-inline">Përfundo një vizitë që raporti të shfaqet këtu.</p>') :
+      html('<p class="empty-inline">Nuk ka pacientë të regjistruar.</p>')}
   </section>`;
 }
 
-const currency = new Intl.NumberFormat('sq', { style: 'currency', currency: 'EUR' });
+const currencies = Object.fromEntries(['sq', 'en'].map((locale) =>
+  [locale, new Intl.NumberFormat(locale === 'en' ? 'en-GB' : 'sq', { style: 'currency', currency: 'EUR' })]));
 const paymentMethods = { cash: 'Para në dorë', card: 'Kartë', transfer: 'Transfertë' };
 const serviceCatalog = [
   ['Audiometri e të folurit', 2000], ['Audiometri tonale', 2000], ['Ekzaminim ORL', 2000], ['Endoskopi nazale', 2000],
@@ -1291,7 +1330,7 @@ const serviceCatalog = [
 ];
 
 function euro(cents) {
-  return currency.format(cents / 100);
+  return currencies[language].format(cents / 100);
 }
 
 function parseEuro(raw) {
@@ -1314,7 +1353,7 @@ function checkout() {
   const nextDay = visitFollowUpDate(activeVisit, followUp);
   let content;
   if (!bill) {
-    content = `<form class="result-form" id="checkout-form" data-action="charge">
+    content = html`<form class="result-form" id="checkout-form" data-action="charge">
       <div class="form-grid">
         <label class="field"><span>Përshkrimi i shërbimit</span><input name="service" maxlength="120" required></label>
         <label class="field"><span>Tarifa (€)</span><input name="amount" inputmode="decimal" maxlength="9" required></label>
@@ -1323,39 +1362,39 @@ function checkout() {
     </form>`;
   } else {
     const { paid, balance, state } = paymentSummary(bill);
-    content = `<section class="result-record">
-      <div class="section-head"><h3>Llogaria</h3><span class="status">${state}</span></div>
+    content = html`<section class="result-record">
+      <div class="section-head"><h3>Llogaria</h3><span class="status">${escape(t(state))}</span></div>
       <ul class="clinical-list">${invoiceLines(bill).map(({ service, cents }) =>
-        `<li><strong>${escape(service)}</strong><span>${euro(cents)}</span></li>`,
+        html`<li><strong>${escape(service)}</strong><span>${euro(cents)}</span></li>`,
       ).join('')}</ul>
       <dl class="activity-totals"><div><dt>Tarifa</dt><dd>${euro(bill.cents)}</dd></div><div><dt>Paguar</dt><dd>${euro(paid)}</dd></div>
         <div><dt>Mbetur</dt><dd>${euro(balance)}</dd></div></dl>
-      ${bill.payments.length ? `<ul class="clinical-list">${bill.payments.map((payment) =>
-        `<li><span>${paymentMethods[payment.method]}</span><strong>${euro(payment.cents)}</strong></li>`,
-      ).join('')}</ul>` : '<p class="empty-inline">Nuk ka pagesa të regjistruara.</p>'}
-      ${balance ? `<form class="result-form" id="checkout-form" data-action="payment">
+      ${bill.payments.length ? html`<ul class="clinical-list">${bill.payments.map((payment) =>
+        html`<li><span>${escape(t(paymentMethods[payment.method]))}</span><strong>${euro(payment.cents)}</strong></li>`,
+      ).join('')}</ul>` : html('<p class="empty-inline">Nuk ka pagesa të regjistruara.</p>')}
+      ${balance ? html`<form class="result-form" id="checkout-form" data-action="payment">
         <div class="form-grid">
           <label class="field"><span>Pagesa (€)</span><input name="amount" inputmode="decimal" maxlength="9" required></label>
           <label class="field"><span>Mënyra e pagesës</span><select name="method" aria-label="Mënyra e pagesës">
-            ${Object.entries(paymentMethods).map(([key, value]) => `<option value="${key}">${value}</option>`).join('')}
+            ${Object.entries(paymentMethods).map(([key, value]) => html`<option value="${key}">${escape(t(value))}</option>`).join('')}
           </select></label>
         </div><p class="result-error input-error" role="alert"></p>
         <button type="submit" class="button primary">Regjistro pagesën</button>
       </form>` : ''}
     </section>`;
   }
-  return `<section class="content-section results checkout"><div class="section-head"><h2>Pagesa e vizitës</h2>
+  return html`<section class="content-section results checkout"><div class="section-head"><h2>Pagesa e vizitës</h2>
     <a class="button outline" href="#faqe=arka">Radha e arkës</a></div>
     <p class="subtle">Regjistër demonstrues. Asnjë pagesë reale nuk kryhet këtu.</p>
     <form class="result-form" id="checkout-catalog" data-action="catalog"><h3>Çka u bë sot</h3>
       <label class="field single-line"><span>Shërbimi</span><select name="service" aria-label="Shërbimi" required>
       <option value="">Zgjidhni shërbimin</option>${serviceCatalog.map(([service, cents], index) =>
-        `<option value="${index}">${escape(service)} – ${euro(cents)}</option>`,
+        html`<option value="${index}">${escape(t(service))} – ${euro(cents)}</option>`,
       ).join('')}</select></label><p class="result-error input-error" role="alert"></p>
       <button class="button outline" type="submit">Shto</button>
     </form>${content}
     <section class="result-record"><h3>Kontrolla</h3>
-      ${followUp ? `<p class="subtle">${escape(followUp)}${nextDay !== activeVisit.day ? ' / ' + dateLabel(nextDay) : ''}</p>` : ''}
+      ${followUp ? html`<p class="subtle">${escape(t(followUp))}${nextDay !== activeVisit.day ? ' / ' + dateLabel(nextDay) : ''}</p>` : ''}
       <a class="button outline single-line" href="${agendaRoute(nextDay, activeVisit.patientId)}">Cakto kontrollën</a>
     </section></section>`;
 }
@@ -1365,12 +1404,12 @@ function cashierQueue() {
   const rows = allVisits(store).filter((visit) => draftFor(visit, store).finalizedAt)
     .map((visit) => ({ visit, bill: store.bills?.[visit.id] }))
     .sort((a, b) => chronological(b.visit, a.visit));
-  return `<section class="directory"><h1>Radha e arkës</h1><p class="subtle">Vizitat e përfunduara dhe gjendja e pagesës.</p>
-    ${rows.length ? `<ul class="directory-list">${rows.map(({ visit, bill }) =>
-      `<li><a href="${route(visit.id, 'pagesa')}"><span><strong>${escape(visit.name)}</strong>
+  return html`<section class="directory"><h1>Radha e arkës</h1><p class="subtle">Vizitat e përfunduara dhe gjendja e pagesës.</p>
+    ${rows.length ? html`<ul class="directory-list">${rows.map(({ visit, bill }) =>
+      html`<li><a href="${route(visit.id, 'pagesa')}"><span><strong>${escape(visit.name)}</strong>
         <small>${visit.patientId} / ${dateLabel(visit.day)}</small></span>
-        <span>${bill ? paymentSummary(bill).state : 'Pa tarifë'} ${icon('arrow')}</span></a></li>`,
-    ).join('')}</ul>` : '<p class="empty-inline">Vizitat shfaqen këtu pas përfundimit.</p>'}</section>`;
+        <span>${bill ? t(paymentSummary(bill).state) : t('Pa tarifë')} ${icon('arrow')}</span></a></li>`,
+    ).join('')}</ul>` : html('<p class="empty-inline">Vizitat shfaqen këtu pas përfundimit.</p>')}</section>`;
 }
 
 function bindCheckout() {
@@ -1391,14 +1430,14 @@ function bindCheckout() {
       const previous = store.bills?.[visitId];
       let bill;
       if (!cents) {
-        error.textContent = 'Shkruaj një shumë pozitive në euro me deri dy shifra dhjetore.';
+        error.textContent = t('Shkruaj një shumë pozitive në euro me deri dy shifra dhjetore.');
         return;
       }
       if (!draftFor(activeVisit, store).finalizedAt) return;
       if (action === 'charge' || action === 'catalog') {
         const service = catalogItem?.[0] ?? data.get('service').trim();
         if (!service) {
-          error.textContent = 'Shëno përshkrimin e shërbimit.';
+          error.textContent = t('Shëno përshkrimin e shërbimit.');
           return;
         }
         bill = { lines: [...invoiceLines(previous), { service, cents }], cents: (previous?.cents ?? 0) + cents, payments: previous?.payments ?? [] };
@@ -1406,7 +1445,7 @@ function bindCheckout() {
         const method = data.get('method');
         if (!previous || !Object.hasOwn(paymentMethods, method)) return;
         if (cents > paymentSummary(previous).balance) {
-          error.textContent = 'Pagesa tejkalon shumën e mbetur.';
+          error.textContent = t('Pagesa tejkalon shumën e mbetur.');
           return;
         }
         bill = { ...previous, payments: [...previous.payments, { cents, method, recordedAt: new Date().toISOString() }] };
@@ -1421,7 +1460,7 @@ function bindCheckout() {
       if (navigator.locks) await navigator.locks.request((clinic?.id ?? storageKey) + ':checkout', storePayment);
       else await storePayment();
     } catch {
-      error.textContent = 'Regjistri i arkës nuk u përditësua. Provo përsëri.';
+      error.textContent = t('Regjistri i arkës nuk u përditësua. Provo përsëri.');
     } finally {
       submit.disabled = false;
     }
@@ -1431,31 +1470,31 @@ function bindCheckout() {
 function patientChart(patientId) {
   const store = readStore();
   const patient = allPatients(store).find((entry) => entry.patientId === patientId);
-  if (!patient) return '<section class="directory"><h1>Kartela nuk u gjet</h1><p><a class="button outline" href="#faqe=pacientet">Shiko pacientët</a></p></section>';
+  if (!patient) return html('<section class="directory"><h1>Kartela nuk u gjet</h1><p><a class="button outline" href="#faqe=pacientet">Shiko pacientët</a></p></section>');
   const appointments = allVisits(store).filter((visit) => visit.patientId === patientId).sort((a, b) => chronological(b, a));
-  return `<section class="directory patient-chart">
+  return html`<section class="directory patient-chart">
     <div class="section-head"><div><h1>${escape(patient.name)}</h1><p class="subtle">${patient.birth} / Kartela ${patient.patientId}</p></div>
       <a class="button primary" href="${agendaRoute(demoDay, patientId)}">Rezervo termin</a></div>
     ${allergySummary(patient)}
     <dl class="report-fields chart-details">
-      <div><dt>Problemet aktive</dt><dd>${escape(patient.chronic || 'Pa të dhëna')}</dd></div>
-      <div><dt>Barnat e rregullta</dt><dd>${escape(patient.regularMedication || 'Pa të dhëna')}</dd></div>
+      <div><dt>Problemet aktive</dt><dd>${escape(patient.chronic || t('Pa të dhëna'))}</dd></div>
+      <div><dt>Barnat e rregullta</dt><dd>${escape(patient.regularMedication || t('Pa të dhëna'))}</dd></div>
     </dl>
     <h2>Vizitat dhe terminet</h2>
-    ${appointments.length ? `<ul class="directory-list">${appointments.map((visit) => {
+    ${appointments.length ? html`<ul class="directory-list">${appointments.map((visit) => {
       const done = draftFor(visit, store).finalizedAt;
-      return `<li><a href="${route(visit.id, done ? 'raporti' : 'ekzaminimi')}">
-        <span><strong>${escape(visit.reason)}</strong><small>${dateLabel(visit.day)} / ${visit.time}</small></span>
-        <span>${done ? 'Raporti' : 'Vizita'} ${icon('arrow')}</span></a></li>`;
-    }).join('')}</ul>` : '<p class="empty-inline">Ende s’ka vizita ose termine.</p>'}
-    ${patient.history.length ? `<h2>Historiku i kartelës</h2><ul class="clinical-list">${patient.history.map(([date, title, text]) =>
-      `<li><div><strong>${title}</strong><small>${date}</small><p>${text}</p></div></li>`,
+      return html`<li><a href="${route(visit.id, done ? 'raporti' : 'ekzaminimi')}">
+        <span><strong>${escape(visitReason(visit))}</strong><small>${dateLabel(visit.day)} / ${visit.time}</small></span>
+        <span>${t(done ? 'Raporti' : 'Vizita')} ${icon('arrow')}</span></a></li>`;
+    }).join('')}</ul>` : html('<p class="empty-inline">Ende s’ka vizita ose termine.</p>')}
+    ${patient.history.length ? html`<h2>Historiku i kartelës</h2><ul class="clinical-list">${patient.history.map(([date, title, text]) =>
+      html`<li><div><strong>${escape(t(title))}</strong><small>${date}</small><p>${escape(t(text))}</p></div></li>`,
     ).join('')}</ul>` : ''}
   </section>`;
 }
 
 function registration() {
-  return `<section class="directory"><h1>Regjistro pacient</h1>
+  return html`<section class="directory"><h1>Regjistro pacient</h1>
     <p class="subtle">Përdor vetëm të dhëna fiktive për demonstrim.</p>
     <form id="register-patient" class="appointment-form">
       <div class="form-grid">
@@ -1493,7 +1532,7 @@ function bindRegistration() {
     const allergy = values.get('allergy').trim();
     if (!name || !isDay(date) || date > demoDay || !['unknown', 'none', 'recorded'].includes(allergyStatus) ||
         (allergyStatus === 'recorded' && !allergy)) {
-      error.textContent = 'Kontrollo emrin, datëlindjen dhe alergjinë e raportuar.';
+      error.textContent = t('Kontrollo emrin, datëlindjen dhe alergjinë e raportuar.');
       return;
     }
     const store = readStore();
@@ -1528,7 +1567,7 @@ async function saveStoredData(store, error, waitForServer = true) {
       memory = store;
       return true;
     } catch (failure) {
-      error.textContent = failure.message;
+      error.textContent = t(failure.message);
       return false;
     } finally {
       document.body.inert = false;
@@ -1537,7 +1576,7 @@ async function saveStoredData(store, error, waitForServer = true) {
   try {
     localStorage.setItem(storageKey, JSON.stringify(store));
   } catch {
-    error.textContent = 'Të dhënat nuk u ruajtën. Provo përsëri.';
+    error.textContent = t('Të dhënat nuk u ruajtën. Provo përsëri.');
     return false;
   }
   memory = store;
@@ -1548,21 +1587,21 @@ async function saveStoredData(store, error, waitForServer = true) {
 function schedule(day, selectedPatient = '') {
   const store = readStore();
   const entries = allVisits(store).filter((visit) => visit.day === day).sort(chronological);
-  return `<section class="directory agenda">
+  return html`<section class="directory agenda">
     <div class="section-head"><h1>Terminet ORL</h1><button class="button outline" type="button" id="new-appointment">Termin i ri</button></div>
     <label class="field agenda-day"><span>Shfaq terminet për datën</span><input id="agenda-day" type="date" value="${day}"></label>
-    <p class="subtle"><time datetime="${day}">${longDate.format(new Date(day))}</time></p>
-    <div id="agenda-entries">${entries.length ? `<ul class="directory-list">${entries.map((visit) => {
+    <p class="subtle"><time datetime="${day}">${longDates[language].format(new Date(day))}</time></p>
+    <div id="agenda-entries">${entries.length ? html`<ul class="directory-list">${entries.map((visit) => {
       const completed = draftFor(visit, store).finalizedAt;
-      return `<li><a href="${route(visit.id, completed ? 'raporti' : 'ekzaminimi')}">
+      return html`<li><a href="${route(visit.id, completed ? 'raporti' : 'ekzaminimi')}">
         <span><strong>${escape(visit.name)}</strong><small>${visit.patientId} / ${visit.birth}</small></span>
-        <span>${visit.time} ${completed ? ' / Përfunduar' : ''} ${icon('arrow')}</span></a></li>`;
-    }).join('')}</ul>` : '<p class="empty-inline">Nuk ka termine për këtë datë.</p>'}</div>
+        <span>${visit.time} ${completed ? ' / ' + t('Përfunduar') : ''} ${icon('arrow')}</span></a></li>`;
+    }).join('')}</ul>` : html('<p class="empty-inline">Nuk ka termine për këtë datë.</p>')}</div>
     <form id="book-appointment" class="appointment-form">
       <h2>Rezervo një termin</h2>
       <div class="form-grid">
         <label class="field"><span>Pacienti</span><select name="patient" aria-label="Pacienti" required><option value="">Përzgjidh pacientin</option>
-          ${allPatients(store).map((patient) => `<option value="${patient.patientId}" ${patient.patientId === selectedPatient ? 'selected' : ''}>${escape(patient.name)} / ${patient.birth}</option>`).join('')}
+          ${allPatients(store).map((patient) => html`<option value="${patient.patientId}" ${patient.patientId === selectedPatient ? 'selected' : ''}>${escape(patient.name)} / ${patient.birth}</option>`).join('')}
         </select></label>
         <label class="field"><span>Lloji i terminit</span><select name="type"><option>Kontroll</option><option>Vizitë e parë</option></select></label>
         <label class="field"><span>Data e terminit</span><input type="date" name="day" value="${day}" required></label>
@@ -1594,11 +1633,11 @@ function bindSchedule() {
     const type = data.get('type');
     if (!patient || !isDay(day) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time) || !reason ||
         !['Kontroll', 'Vizitë e parë'].includes(type)) {
-      error.textContent = 'Plotëso pacientin, datën, orën dhe arsyen e terminit.';
+      error.textContent = t('Plotëso pacientin, datën, orën dhe arsyen e terminit.');
       return;
     }
     if (allVisits(store).some((visit) => visit.day === day && visit.time === time)) {
-      error.textContent = 'Ky orar është i zënë. Zgjidh një orë tjetër.';
+      error.textContent = t('Ky orar është i zënë. Zgjidh një orë tjetër.');
       return;
     }
     const id = 'T-' + crypto.randomUUID();
@@ -1625,7 +1664,7 @@ function currentActivity(range) {
 }
 
 function activityResults({ rows, planned, completed, patients }) {
-  return `<div id="activity-results">
+  return html`<div id="activity-results">
     <dl class="activity-totals">
       <div><dt>Vizita të planifikuara</dt><dd>${planned}</dd></div>
       <div><dt>Vizita të përfunduara</dt><dd>${completed}</dd></div>
@@ -1633,18 +1672,18 @@ function activityResults({ rows, planned, completed, patients }) {
     </dl>
     <div class="section-head activity-section-title"><h2>Vizitat sipas ditës</h2>
       <button type="button" id="export-activity" class="button outline" ${rows.length ? '' : 'disabled'}>Shkarko CSV</button></div>
-    ${rows.length ? `<table class="activity-table">
+    ${rows.length ? html`<table class="activity-table">
       <caption class="sr-only">Vizitat e planifikuara, të përfunduara dhe të hapura sipas ditës</caption>
       <thead><tr><th scope="col">Data</th><th scope="col">Planifikuar</th><th scope="col">Përfunduar</th><th scope="col">Hapur</th></tr></thead>
-      <tbody>${rows.map(({ day, planned, completed, open }) => `<tr><td><a href="${agendaRoute(day)}">${dateLabel(day)}</a></td>
+      <tbody>${rows.map(({ day, planned, completed, open }) => html`<tr><td><a href="${agendaRoute(day)}">${dateLabel(day)}</a></td>
         <td>${planned}</td><td>${completed}</td><td>${open}</td></tr>`).join('')}</tbody>
-    </table>` : '<p class="empty-inline">S’ka vizita në këtë periudhë.</p>'}
+    </table>` : html('<p class="empty-inline">S’ka vizita në këtë periudhë.</p>')}
   </div>`;
 }
 
 function activity() {
   const range = activityRange();
-  return `<section class="directory activity">
+  return html`<section class="directory activity">
     <h1>Aktiviteti i ordinancës</h1>
     <p class="subtle">Numërim sipas datës së terminit për vizitat në këtë shfletues.</p>
     <form id="activity-filter" class="activity-filter">
@@ -1664,7 +1703,7 @@ function bindActivity() {
     const from = form.elements.from.value;
     const through = form.elements.through.value;
     if (!isDay(from) || !isDay(through) || from > through) {
-      document.querySelector('#activity-error').textContent = 'Data e fillimit duhet të jetë para ose e njëjtë me datën e fundit.';
+      document.querySelector('#activity-error').textContent = t('Data e fillimit duhet të jetë para ose e njëjtë me datën e fundit.');
       return;
     }
     document.querySelector('#activity-error').textContent = '';
@@ -1678,7 +1717,7 @@ function bindActivityExport() {
     const range = activityRange();
     const { rows } = currentActivity(range);
     if (!rows.length) return;
-    const file = new Blob(['\ufeff', activityCsv(rows)], { type: 'text/csv;charset=utf-8' });
+    const file = new Blob(['\ufeff', activityCsv(rows, language)], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(file);
     const link = document.createElement('a');
     link.href = url;
@@ -1692,7 +1731,7 @@ function clinicDashboard() {
   const store = readStore();
   const agenda = allVisits(store).filter((visit) => visit.day === demoDay).sort(chronological);
   const done = agenda.filter((visit) => draftFor(visit, store).finalizedAt).length;
-  return `<section class="directory clinic-dashboard">
+  return html`<section class="directory clinic-dashboard">
     <div class="section-head"><div><h1>${escape(clinic.profile.clinic)}</h1><p class="subtle">${escape(clinic.profile.name)} · ${escape(clinic.profile.specialty)}</p></div>
       <a class="button outline" href="#faqe=profili">Profili im</a></div>
     <p class="clinic-notice">Version pilot. Përdor vetëm të dhëna fiktive.</p>
@@ -1707,22 +1746,22 @@ function clinicDashboard() {
       <div><dt>Kartela</dt><dd>${allPatients(store).length}</dd></div>
     </dl>
     <h2>Radha e sotme</h2>
-    ${agenda.length ? `<ul class="directory-list">${agenda.map((visit) => {
+    ${agenda.length ? html`<ul class="directory-list">${agenda.map((visit) => {
       const closed = Boolean(draftFor(visit, store).finalizedAt);
-      return `<li><a href="${route(visit.id, closed ? 'raporti' : 'ekzaminimi')}">
+      return html`<li><a href="${route(visit.id, closed ? 'raporti' : 'ekzaminimi')}">
         <span><strong>${escape(visit.name)}</strong><small>${visit.patientId}</small></span>
-        <span>${visit.time} · ${closed ? 'Përfunduar' : 'Hap vizitën'} ${icon('arrow')}</span></a></li>`;
-    }).join('')}</ul>` : '<p class="subtle">Nuk ka termine për sot. Regjistro një pacient për të nisur.</p>'}
+        <span>${visit.time} · ${t(closed ? 'Përfunduar' : 'Hap vizitën')} ${icon('arrow')}</span></a></li>`;
+    }).join('')}</ul>` : html('<p class="subtle">Nuk ka termine për sot. Regjistro një pacient për të nisur.</p>')}
   </section>`;
 }
 
 function clinicProfile() {
   const profile = clinic.profile;
-  return `<section class="directory">
+  return html`<section class="directory">
     <div class="section-head"><h1>Profili i mjekut</h1><button type="button" class="button outline" id="clinic-sign-out">Dil nga llogaria</button></div>
     <form id="clinic-profile">
       ${[['name', 'Emri i plotë', 'name'], ['specialty', 'Specialiteti', 'off'], ['clinic', 'Emri i klinikës', 'organization']].map(([key, label, autocomplete]) =>
-        `<label class="field"><span>${label}</span><input name="${key}" value="${escape(profile[key])}" autocomplete="${autocomplete}" maxlength="100" required></label>`
+        html`<label class="field"><span>${escape(t(label))}</span><input name="${key}" value="${escape(profile[key])}" autocomplete="${autocomplete}" maxlength="100" required></label>`
       ).join('')}
       <label class="field"><span>Emaili</span><input type="email" value="${escape(profile.email)}" readonly></label>
       <p id="profile-note" class="subtle" role="status"></p>
@@ -1745,9 +1784,9 @@ function bindClinicProfile() {
     try {
       await clinic.saveProfile(Object.fromEntries(new FormData(form)));
       for (const key of ['name', 'specialty', 'clinic']) form.elements[key].value = clinic.profile[key];
-      note.textContent = 'Profili u ruajt.';
+      note.textContent = t('Profili u ruajt.');
     } catch (failure) {
-      error.textContent = failure.message;
+      error.textContent = t(failure.message);
     } finally {
       submit.disabled = false;
     }
@@ -1760,7 +1799,7 @@ function bindClinicProfile() {
       await clinicRequest('/api/logout', 'POST', {}, clinic.id);
       location.replace('/account');
     } catch (failure) {
-      error.textContent = failure.message;
+      error.textContent = t(failure.message);
       button.disabled = false;
     }
   });
@@ -1769,23 +1808,23 @@ function bindClinicProfile() {
 function initializeClinic() {
   const globalNav = document.querySelector('#global-nav');
   globalNav.querySelector('a').href = '#faqe=paneli';
-  globalNav.querySelector('a').textContent = 'Paneli';
+  globalNav.querySelector('a').textContent = t('Paneli');
   const profile = document.createElement('a');
   profile.href = '#faqe=profili';
-  profile.textContent = 'Profili';
+  profile.textContent = t('Profili');
   globalNav.insertBefore(profile, document.querySelector('#show-queue'));
-  document.querySelector('.demo').textContent = 'Version pilot';
+  document.querySelector('.demo').textContent = t('Version pilot');
   const banner = document.createElement('section');
   banner.className = 'clinic-sync';
   banner.hidden = true;
-  banner.innerHTML = '<p role="alert"></p><button type="button" class="button outline">Provo ruajtjen përsëri</button>';
+  banner.innerHTML = html('<p role="alert"></p><button type="button" class="button outline">Provo ruajtjen përsëri</button>');
   workspace.after(banner);
   const retry = banner.querySelector('button');
   retry.addEventListener('click', () => { void clinic.flush().catch(() => {}); });
   window.addEventListener('clinic-save-state', () => {
     banner.hidden = !clinic.error;
     banner.querySelector('p').textContent = clinic.error ?
-      clinic.error.message + ' Ndryshimet e paruajtura janë ende në këtë skedë.' : '';
+      t(clinic.error.message) + ' ' + t('Ndryshimet e paruajtura janë ende në këtë skedë.') : '';
     retry.disabled = [401, 403, 409].includes(clinic.error?.status);
     const status = document.querySelector('#save-status');
     if (status && status.textContent.trim() !== saveMessage()) {
@@ -1798,6 +1837,38 @@ function initializeClinic() {
     event.returnValue = true;
   });
   window.addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
+}
+
+function refreshLanguage() {
+  if (startupError) {
+    displayStartupError();
+    return;
+  }
+  if (clinic) {
+    const nav = document.querySelector('#global-nav');
+    nav.querySelector('a').textContent = t('Paneli');
+    nav.querySelector('a[href="#faqe=profili"]').textContent = t('Profili');
+    document.querySelector('.demo').textContent = t('Version pilot');
+    document.querySelector('.clinic-sync button').textContent = t('Provo ruajtjen përsëri');
+    window.dispatchEvent(new Event('clinic-save-state'));
+  }
+  const unsavedControls = () => [...workspace.querySelectorAll('form input, form select, form textarea, #photo-side, #photo-title, #new-photo-report, [data-audio-mask], .plot-mode input')]
+    .filter((control) => !control.dataset.field && control.type !== 'file' && control.id !== 'code-search');
+  const values = unsavedControls().map(({ name, type, value, checked }) => ({ name, type, value, checked }));
+  const details = [...workspace.querySelectorAll('details')].map(({ open }) => open);
+  const scroll = window.scrollY;
+  render();
+  for (const [index, control] of unsavedControls().entries()) {
+    const previous = values[index];
+    if (!previous || previous.name !== control.name || previous.type !== control.type) continue;
+    if (control.type === 'checkbox' || control.type === 'radio') control.checked = previous.checked;
+    else control.value = previous.value;
+    if (control.form?.id === 'exam-search' && control.value) control.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  for (const [index, element] of [...workspace.querySelectorAll('details')].entries()) {
+    if (details[index] !== undefined) element.open = details[index];
+  }
+  window.scrollTo(0, scroll);
 }
 
 function render() {
@@ -1825,7 +1896,7 @@ function render() {
     const documentType = reportTypes.some(([key]) => key === type) ? type : reportTypes[0][0];
     content = encounter(section, section === 'dokumente' ? group : examGroup, documentType);
   } else {
-    content = `<section class="directory"><h1>Vizita nuk u gjet</h1><p>Zgjidh një vizitë nga radha.</p><a class="button outline" href="${clinicMode ? agendaRoute(day) : route(visits[0].id)}">Hap radhën e vizitave</a></section>`;
+    content = html`<section class="directory"><h1>Vizita nuk u gjet</h1><p>Zgjidh një vizitë nga radha.</p><a class="button outline" href="${clinicMode ? agendaRoute(day) : route(visits[0].id)}">Hap radhën e vizitave</a></section>`;
   }
   workspace.innerHTML = content;
   const globalNav = document.querySelector('#global-nav');
@@ -1854,7 +1925,7 @@ function bindDiagnosis(form) {
   const state = form.querySelector('#chosen-code');
   const clear = form.querySelector('[data-clear-diagnosis]');
   for (const key of ['custom', 'side', 'certainty']) form.elements[key].value = pending[key] ?? '';
-  search.value = pending.query ?? '';
+  search.value = selected ? selected[0] + ' ' + t(selected[1]) : pending.query ?? '';
   clear.hidden = !hasPendingDiagnosis(activeDraft);
   function remember() {
     updateDraft((draft) => ({ ...draft, pendingDiagnosis: {
@@ -1872,11 +1943,12 @@ function bindDiagnosis(form) {
   });
   function showMatches() {
     const query = search.value.trim().toLocaleLowerCase('sq');
-    const matches = query ? codes.filter((code) => code.join(' ').toLocaleLowerCase('sq').includes(query)) : [];
-    results.innerHTML = matches.map(([code, label]) => `<button type="button" data-code="${code}"><strong>${code}</strong> ${label}</button>`).join('');
-    state.textContent = query && !matches.length ? 'Asnjë kod në katalogun demonstrues. Shkruaj diagnozën me tekst.' : '';
+    const matches = query ? codes.filter(([code, label]) =>
+      [label, t(label)].some((name) => (code + ' ' + name).toLocaleLowerCase(language).includes(query))) : [];
+    results.innerHTML = matches.map(([code, label]) => html`<button type="button" data-code="${code}"><strong>${code}</strong> ${escape(t(label))}</button>`).join('');
+    state.textContent = query && !matches.length ? t('Asnjë kod në katalogun demonstrues. Shkruaj diagnozën me tekst.') : '';
   }
-  if (selected) state.textContent = 'Përzgjedhur: ' + search.value;
+  if (selected) state.textContent = t('Përzgjedhur:') + ' ' + search.value;
   else if (search.value) showMatches();
   form.addEventListener('input', (event) => {
     if (event.target === search) {
@@ -1889,9 +1961,9 @@ function bindDiagnosis(form) {
     const choice = event.target.closest('[data-code]');
     if (!choice) return;
     selected = codes.find(([code]) => code === choice.dataset.code);
-    search.value = selected.join(' ');
+    search.value = selected[0] + ' ' + t(selected[1]);
     form.elements.custom.value = '';
-    state.textContent = 'Përzgjedhur: ' + search.value;
+    state.textContent = t('Përzgjedhur:') + ' ' + search.value;
     results.innerHTML = '';
     remember();
     form.elements.side.focus();
@@ -1903,13 +1975,13 @@ function bindDiagnosis(form) {
     const label = custom || selected?.[1];
     const code = custom ? '' : selected?.[0] ?? '';
     if (!label) {
-      state.textContent = 'Përzgjidh një rezultat ose shkruaj diagnozën me tekst.';
+      state.textContent = t('Përzgjidh një rezultat ose shkruaj diagnozën me tekst.');
       search.focus();
       return;
     }
     const entry = { label, code, side: values.get('side'), certainty: values.get('certainty') };
     if (activeDraft.diagnoses.some((item) => item.label === entry.label && item.code === entry.code && item.side === entry.side)) {
-      state.textContent = 'Kjo diagnozë me të njëjtën anë është shënuar tashmë.';
+      state.textContent = t('Kjo diagnozë me të njëjtën anë është shënuar tashmë.');
       return;
     }
     if (updateDraft((draft) => ({ ...draft, pendingDiagnosis: {}, diagnoses: [...draft.diagnoses, entry] }))) {
@@ -1934,13 +2006,13 @@ function bindVisit() {
         const active = draft.templates ?? [];
         const undo = active.includes(index);
         const fields = { ...draft.fields };
-        const snippets = [['complaint', `Shabllon demonstrues për anamnezën: ${label}.`], ['templateDiagnosis', label]];
-        if (index !== 10) snippets.push(['therapy', `Shabllon demonstrues – ${label}: plotëso terapinë e verifikuar.`]);
-        for (const [key, line] of snippets) {
+        const keys = index === 10 ? ['complaint', 'templateDiagnosis'] : ['complaint', 'templateDiagnosis', 'therapy'];
+        for (const key of keys) {
+          const line = templateLine(key, label, language);
           const text = fields[key] ?? '';
           if (undo) {
             const lines = text.split('\n');
-            const match = lines.lastIndexOf(line);
+            const match = Math.max(...['sq', 'en'].map((locale) => lines.lastIndexOf(templateLine(key, label, locale))));
             if (match !== -1) lines.splice(match, 1);
             fields[key] = lines.join('\n');
           } else {
@@ -1989,16 +2061,16 @@ function bindVisit() {
   const dialog = document.querySelector('#finish-dialog');
   if (!dialog) return;
   function validate(draft) {
-    if (!documentedValue(draft, 'complaint').trim()) return 'Shënoni ankesën ose anamnezën përpara përfundimit.';
-    if (hasPendingDiagnosis(draft)) return 'Shto ose pastro diagnozën në draft përpara përfundimit.';
-    if (!draft.diagnoses.length && !draft.fields.noDiagnosis?.trim()) return 'Shtoni një diagnozë ose arsyetimin kur s’ka diagnozë.';
+    if (!documentedValue(draft, 'complaint').trim()) return t('Shënoni ankesën ose anamnezën përpara përfundimit.');
+    if (hasPendingDiagnosis(draft)) return t('Shto ose pastro diagnozën në draft përpara përfundimit.');
+    if (!draft.diagnoses.length && !draft.fields.noDiagnosis?.trim()) return t('Shtoni një diagnozë ose arsyetimin kur s’ka diagnozë.');
     const invalid = invalidThreshold(draft);
-    if (invalid) return 'Korrigjo pragun e audiometrisë për ' + invalid[1] + '.';
+    if (invalid) return t('Korrigjo pragun e audiometrisë për') + ' ' + invalid[1] + '.';
     if (sides.some(([side]) => parseTrace(draft.fields[side + '-trace']) === null)) return 'Korrigjo pikat e timpanogramit.';
     if (sides.some(([side]) => {
       const percent = draft.fields[side + '-perforation-percent'];
       return percent && (!Number.isFinite(Number(percent)) || Number(percent) < 0 || Number(percent) > 100);
-    })) return 'Përqindja e perforimit duhet të jetë nga 0 deri në 100.';
+    })) return t('Përqindja e perforimit duhet të jetë nga 0 deri në 100.');
     return '';
   }
   workspace.querySelector('[data-finish]')?.addEventListener('click', () => {
@@ -2184,10 +2256,13 @@ document.querySelector('.skip').addEventListener('click', (event) => {
   workspace.focus();
 });
 document.querySelector('#show-queue').addEventListener('click', () => queueSearch.focus());
-if (startupError) {
-  workspace.innerHTML = '<section class="directory"><h1>Klinika nuk u hap</h1><p role="alert">' +
-    escape(startupError.message) + '</p><p><a class="button outline" href="/">Provo përsëri</a></p></section>';
-} else {
+function displayStartupError() {
+  workspace.innerHTML = html('<section class="directory"><h1>Klinika nuk u hap</h1><p role="alert">') +
+    escape(t(startupError.message)) + html('</p><p><a class="button outline" href="/">Provo përsëri</a></p></section>');
+}
+
+if (startupError) displayStartupError();
+else {
   if (clinic) initializeClinic();
   document.querySelector('#queue-tools').hidden = false;
   render();

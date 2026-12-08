@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { translate } from './i18n.mjs';
 import { serve, securityHeaders } from './server.mjs';
 import { postgresStore, sqliteStore } from './clinic-db.mjs';
 
@@ -234,8 +235,10 @@ export function createClinicServer({ dbPath = ':memory:', dataKey, publicOrigin,
     const now = Date.now();
     await db.run('DELETE FROM account_links WHERE expires <= ?', now);
     await db.run('INSERT INTO account_links VALUES (?, ?, ?, ?)', hash(token), account.id, purpose, now + (purpose === 'verify' ? 24 * 60 : 30) * 60000);
-    const url = (publicOrigin ?? 'http://' + request.headers.host) + '/account#' + purpose + '=' + token;
-    const subject = purpose === 'verify' ? 'Verifiko emailin në ClinTempo' : 'Rivendos fjalëkalimin në ClinTempo';
+    const locale = request.headers['x-clintempo-language'] === 'en' ? 'en' : 'sq';
+    const accountPath = locale === 'en' ? '/account?lang=en' : '/account';
+    const url = (publicOrigin ?? 'http://' + request.headers.host) + accountPath + '#' + purpose + '=' + token;
+    const subject = translate(purpose === 'verify' ? 'Verifiko emailin në ClinTempo' : 'Rivendos fjalëkalimin në ClinTempo', locale);
     await deliverEmail({ to: account.email, subject, text: subject + ':\n\n' + url });
   };
   const useLink = async (token, purpose) => {

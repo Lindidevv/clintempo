@@ -147,6 +147,10 @@ test('a doctor creates a clinic, records and closes a visit, then opens the save
   await page.getByRole('button', { name: 'Krijo llogari' }).click();
   await page.getByRole('heading', { name: 'Klinika Fiktive' }).waitFor();
   await verifyBrand();
+  await page.locator('#language').selectOption('en');
+  await page.getByRole('link', { name: 'Dashboard', exact: true }).waitFor();
+  await page.getByRole('link', { name: 'Register patient', exact: true }).waitFor();
+  await page.locator('#language').selectOption('sq');
   assert.equal(await page.getByText('Arta Berisha').count(), 0);
   await page.getByRole('link', { name: 'Regjistro pacient' }).click();
   await page.getByLabel('Emri dhe mbiemri').fill('Pacient Krejt Fiktiv');
@@ -279,4 +283,37 @@ test('a hosted clinic remains closed to unverified registration until account em
   } finally {
     server.emit('close');
   }
+});
+
+test('English registration and recovery send localized links and keep the account form in English', async (t) => {
+  const mailbox = [];
+  const { base, stop } = await start({ deliverEmail: async (message) => mailbox.push(message) });
+  t.after(stop);
+  const browser = await chromium.launch({ executablePath: await browserBinary() });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.goto(base + '/account#register');
+  await page.locator('#language').selectOption('en');
+  const account = testAccount('English');
+  await page.getByLabel('Full name').fill(account.name);
+  await page.getByLabel('Clinic name').fill(account.clinic);
+  assert.equal(await page.getByLabel('Specialty').inputValue(), 'Otolaryngology');
+  await page.getByLabel('Email').fill(account.email);
+  await page.getByLabel('Password').fill(account.password);
+  await page.getByRole('button', { name: 'Create an account' }).click();
+  await page.getByRole('status').getByText('Check your inbox to verify your email address.').waitFor();
+  assert.equal(mailbox[0].subject, 'Verify your ClinTempo email address');
+  const verifyLink = mailbox[0].text.match(/http\S+/)[0];
+  assert.match(verifyLink, /\/account\?lang=en#verify=/);
+  const fresh = await browser.newPage();
+  await fresh.goto(verifyLink);
+  assert.equal(await fresh.locator('html').getAttribute('lang'), 'en');
+  await fresh.getByRole('button', { name: 'Confirm email' }).click();
+  await fresh.getByRole('status').getByText('Your email is verified. You can now sign in.').waitFor();
+  await fresh.getByRole('link', { name: 'Trouble signing in?' }).click();
+  await fresh.getByLabel('Email').fill(account.email);
+  await fresh.getByRole('button', { name: 'Send link' }).click();
+  await fresh.getByRole('status').getByText(/we’ll send you a link/).waitFor();
+  assert.equal(mailbox[1].subject, 'Reset your ClinTempo password');
+  assert.match(mailbox[1].text, /\/account\?lang=en#reset=/);
 });

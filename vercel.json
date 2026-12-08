@@ -6,7 +6,7 @@
   "functions": {
     "api/clinic-handler.js": {
       "maxDuration": 30,
-      "includeFiles": "{index.html,account.html,app.mjs,activity.mjs,fixtures.mjs,account.mjs,clinic-client.mjs,styles.css,clinic.css,manrope-latin.woff2,manrope-OFL.txt,brand/clintempo-wordmark.png,brand/clintempo-favicon.png}"
+      "includeFiles": "{index.html,account.html,app.mjs,i18n.mjs,english.mjs,activity.mjs,fixtures.mjs,account.mjs,clinic-client.mjs,styles.css,clinic.css,manrope-latin.woff2,manrope-OFL.txt,brand/clintempo-wordmark.png,brand/clintempo-favicon.png}"
     }
   },
   "routes": [

@@ -1,3 +1,5 @@
+import { translate } from './i18n.mjs';
+
 export function summarizeActivity(visits, drafts, from, through) {
   const days = new Map();
   const patients = new Set();
@@ -19,9 +21,9 @@ export function summarizeActivity(visits, drafts, from, through) {
   };
 }
 
-export function activityCsv(rows) {
+export function activityCsv(rows, locale = 'sq') {
   return [
-    'Data,Vizita të planifikuara,Vizita të përfunduara,Vizita të hapura',
+    translate('Data,Vizita të planifikuara,Vizita të përfunduara,Vizita të hapura', locale),
     ...rows.map(({ day, planned, completed, open }) => [day, planned, completed, open].join(',')),
     '',
   ].join('\r\n');

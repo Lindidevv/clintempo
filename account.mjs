@@ -1,4 +1,5 @@
 
+import { mountLanguage, translate as t } from './i18n.mjs';
 import { clinicRequest } from './clinic-client.mjs';
 
 const form = document.querySelector('#account-form');
@@ -21,7 +22,7 @@ let busy = false;
 
 function show(next) {
   mode = next;
-  [title.textContent, submit.textContent] = routes[next];
+  [title.textContent, submit.textContent] = routes[next].map((label) => t(label));
   for (const field of form.querySelectorAll('[data-account-fields]')) {
     const shown = field.dataset.accountFields.split(' ').includes(next);
     field.hidden = !shown;
@@ -72,15 +73,27 @@ form.addEventListener('submit', async (event) => {
     form.reset();
     history.replaceState(null, '', '/account#login');
     show('login');
-    notice.textContent = message;
+    notice.textContent = t(message);
   } catch (failure) {
-    error.textContent = failure.message;
+    error.textContent = t(failure.message);
   } finally {
     busy = false;
     submit.disabled = false;
     form.removeAttribute('aria-busy');
   }
 });
+function updateLanguage(previous) {
+  const specialty = form.elements.specialty;
+  const original = t('Otorinolaringologji', previous);
+  const localized = t('Otorinolaringologji');
+  const useDefault = specialty.value === original;
+  specialty.defaultValue = localized;
+  if (useDefault) specialty.value = localized;
+  if (mode) show(mode);
+}
+
+mountLanguage(updateLanguage);
+updateLanguage('sq');
 show(verification ? 'verify' : reset ? 'reset' : location.hash === '#register' ? 'register' : location.hash === '#recover' ? 'recover' : 'login');
 
 

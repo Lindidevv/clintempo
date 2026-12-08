@@ -450,3 +450,23 @@ dialog p { margin: 0.65rem 0; }
   .report-fields div, .clinical-list li, .chart { break-inside: avoid; }
   .report-block h3 { break-after: avoid; }
 }
+
+.mast-tools { display: flex; align-items: center; justify-content: flex-end; gap: 0.75rem; }
+.language-picker select {
+  appearance: auto;
+  min-block-size: 2.25rem;
+  padding: 0.25rem 0.5rem;
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 0.4rem;
+  font: inherit;
+}
+.language-picker option {
+  color: #142f2b;
+  background: #fff;
+}
+.language-picker select:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}

@@ -13,6 +13,8 @@ const files = new Map([
   ['/brand/clintempo-favicon.png', ['brand/clintempo-favicon.png', 'image/png']],
   ['/manrope-latin.woff2', ['manrope-latin.woff2', 'font/woff2']],
   ['/manrope-OFL.txt', ['manrope-OFL.txt', 'text/plain']],
+  ['/i18n.mjs', ['i18n.mjs', 'text/javascript']],
+  ['/english.mjs', ['english.mjs', 'text/javascript']],
   ['/app.mjs', ['app.mjs', 'text/javascript']],
   ['/fixtures.mjs', ['fixtures.mjs', 'text/javascript']],
   ['/activity.mjs', ['activity.mjs', 'text/javascript']],

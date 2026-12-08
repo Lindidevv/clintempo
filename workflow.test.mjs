@@ -676,3 +676,46 @@ test('a clinician can jump straight to a field and print bilateral findings in c
     await page.pdf({ path: join(output, 'orl-horizontal-report.pdf'), preferCSSPageSize: true });
   }
 });
+
+test('English preserves structured values, clinical free text, audiogram laterality, and reports across a language switch', async (t) => {
+  const server = serve().listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const browser = await chromium.launch({ executablePath });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.goto(`http://127.0.0.1:${server.address().port}/`);
+  await page.locator('#language').selectOption('en');
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+  await page.getByRole('heading', { name: 'Right ear', exact: true }).waitFor();
+  await page.getByLabel('Right tympanic membrane').selectOption({ label: 'Bulging' });
+  assert.equal(await page.getByLabel('Right tympanic membrane').inputValue(), 'E fryrë (bombuar)');
+  await page.getByLabel('Left tympanic membrane').selectOption({ label: 'Normal' });
+  await page.getByLabel('Right perforation notes').fill('Pa ndryshime');
+  await page.getByRole('link', { name: 'Audiometry', exact: true }).click();
+  await page.getByLabel('Right, Air conduction, 1000 Hz').fill('35');
+  await page.getByLabel('Left, Air conduction, 1000 Hz').fill('110nr');
+  await page.getByText('Air conduction ×', { exact: false }).waitFor();
+  await page.getByRole('link', { name: 'Diagnoses', exact: true }).first().click();
+  await page.getByLabel('Search diagnoses').fill('Impacted cerumen');
+  await page.getByRole('button', { name: /H61.2 Impacted cerumen/ }).click();
+  await page.getByLabel('Diagnosis laterality').selectOption({ label: 'Right' });
+  await page.getByRole('button', { name: 'Add diagnosis' }).click();
+  await page.getByRole('link', { name: 'Report', exact: true }).first().click();
+  const report = page.getByRole('article', { name: 'Document preview' });
+  await report.getByText('Bulging', { exact: true }).waitFor();
+  await report.getByText('Pa ndryshime', { exact: true }).waitFor();
+  await report.getByText('Impacted cerumen', { exact: true }).waitFor();
+  await report.getByRole('columnheader', { name: 'Left air conduction (AS)' }).waitFor();
+  await report.getByRole('cell', { name: '110nr', exact: true }).waitFor();
+  await page.emulateMedia({ media: 'print' });
+  assert.equal(await page.getByRole('article', { name: 'Document preview' }).isVisible(), true);
+  await page.emulateMedia({ media: 'screen' });
+  await page.reload();
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+  await page.locator('#language').selectOption('sq');
+  assert.equal(await page.locator('html').getAttribute('lang'), 'sq');
+  await page.getByRole('article').getByText('E fryrë (bombuar)', { exact: true }).waitFor();
+  await page.getByRole('article').getByText('Pa ndryshime', { exact: true }).waitFor();
+  await page.getByRole('article').getByText('Dyll i impaktuar në vesh', { exact: true }).waitFor();
+});

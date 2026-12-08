@@ -1,3 +1,5 @@
+import { language, translate as t } from './i18n.mjs';
+
 
 export async function clinicRequest(path, method = 'GET', body, clinicId) {
   let response;
@@ -5,17 +7,17 @@ export async function clinicRequest(path, method = 'GET', body, clinicId) {
     response = await fetch(path, {
       method, cache: 'no-store', signal: AbortSignal.timeout(15000),
       headers: {
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json', 'X-ClinTempo-Language': language }),
         ...(clinicId ? { 'X-ORL-Clinic': clinicId } : {}),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
   } catch {
-    throw new Error('Lidhja me klinikën u ndërpre. Provo përsëri.');
+    throw new Error(t('Lidhja me klinikën u ndërpre. Provo përsëri.'));
   }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const error = new Error(data.error || 'Kërkesa nuk u përpunua.');
+    const error = new Error(t(data.error || 'Kërkesa nuk u përpunua.'));
     error.status = response.status;
     throw error;
   }
@@ -70,7 +72,7 @@ export async function openClinic() {
       notify();
     },
     async commit(store) {
-      if (submitting) throw new Error('Prit derisa të përfundojë ruajtja.');
+      if (submitting) throw new Error(t('Prit derisa të përfundojë ruajtja.'));
       submitting = true;
       try {
         await drain();
@@ -91,7 +93,7 @@ export async function openClinic() {
       this.profile = result.profile;
     },
     async flush() {
-      if (submitting) throw new Error('Prit derisa të përfundojë ruajtja.');
+      if (submitting) throw new Error(t('Prit derisa të përfundojë ruajtja.'));
       await drain();
     },
   };
