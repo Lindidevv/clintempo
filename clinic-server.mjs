@@ -265,6 +265,14 @@ export function createClinicServer({ dbPath = ':memory:', dataKey, publicOrigin,
   };
   const dummyRecord = '00000000000000000000000000000000:' + '00'.repeat(32);
 
+  async function writeClinicSnapshot(account, clinic, store, event) {
+    const revision = clinic.revision + 1;
+    const snapshot = cipher.encrypt(store, clinic.id, revision);
+    await db.run('UPDATE clinics SET revision = ?, snapshot = ? WHERE id = ?', revision, snapshot, account.clinic_id);
+    await audit(account, event, revision);
+    return revision;
+  }
+
   async function api(path, request, response) {
     const method = request.method;
     if (method !== 'GET') checkOrigin(request);
@@ -367,6 +375,44 @@ export function createClinicServer({ dbPath = ':memory:', dataKey, publicOrigin,
         store: cipher.decrypt(clinic.snapshot, clinic.id, clinic.revision),
       });
     }
+    if (method === 'POST' && path === '/api/patients') {
+      const data = await readJson(request);
+      const name = textField(data.name, 120).replace(/\s+/gu, ' ');
+      const birth = typeof data.birth === 'string' ? data.birth : '';
+      const iso = birth.split('.').reverse().join('-');
+      const dob = new Date(iso);
+      const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Belgrade', dateStyle: 'short' }).format(new Date());
+      if (!name) fail(400, 'Shkruaj emrin e pacientit.');
+      if (!/^\d{2}\.\d{2}\.\d{4}$/.test(birth) || iso.startsWith('0000') || !Number.isFinite(+dob) ||
+          dob.toISOString().slice(0, 10) !== iso) fail(400, 'Shëno një datëlindje të vlefshme.');
+      if (iso > today) fail(400, 'Datëlindja nuk mund të jetë në të ardhmen.');
+      if (!['unknown', 'none', 'recorded'].includes(data.allergyStatus)) fail(400, 'Zgjidh gjendjen e alergjive.');
+      const allergy = data.allergyStatus === 'recorded' ? textField(data.allergy, 180) :
+        data.allergyStatus === 'none' ? 'Asnjë alergji e raportuar' : 'Pa të dhëna';
+      if (!allergy) fail(400, 'Shëno alergjinë e raportuar.');
+      const result = await db.transaction(async () => {
+        const clinic = await clinicFor(account, true);
+        const store = cipher.decrypt(clinic.snapshot, clinic.id, clinic.revision);
+        const patients = store.patients ?? [];
+        const existing = patients.find((patient) =>
+          patient.name.toLocaleLowerCase('sq') === name.toLocaleLowerCase('sq') && patient.birth === birth);
+        if (existing) return { patientId: existing.patientId, duplicate: true, revision: clinic.revision, store };
+        let patientId;
+        do { patientId = 'DM-' + randomBytes(4).toString('hex').toUpperCase(); }
+        while (patients.some((patient) => patient.patientId === patientId));
+        const chart = {
+          patientId, name, birth, allergy, allergyStatus: data.allergyStatus, history: [],
+          chronic: textField(data.chronic, 600), regularMedication: textField(data.regularMedication, 600),
+        };
+        const updated = { ...store, patients: [...patients, chart] };
+        if (Buffer.byteLength(JSON.stringify({ revision: clinic.revision, store: updated })) > maxState) {
+          fail(413, 'Të dhënat janë tepër të mëdha.');
+        }
+        const revision = await writeClinicSnapshot(account, clinic, updated, 'patient_registered');
+        return { patientId, duplicate: false, revision, store: updated };
+      });
+      return respond(response, result.duplicate ? 200 : 201, result);
+    }
     if (method === 'PUT' && path === '/api/clinic') {
       const data = await readJson(request, maxState);
       if (!Number.isSafeInteger(data.revision) || !validSnapshot(data.store)) fail(400, 'Formati i të dhënave nuk u pranua.');
@@ -376,11 +422,7 @@ export function createClinicServer({ dbPath = ':memory:', dataKey, publicOrigin,
         if (!finalizedRecordsIntact(cipher.decrypt(clinic.snapshot, clinic.id, clinic.revision), data.store)) {
           fail(422, 'Një vizitë e përfunduar nuk mund të ndryshohet.');
         }
-        const next = clinic.revision + 1;
-        const snapshot = cipher.encrypt(data.store, clinic.id, next);
-        await db.run('UPDATE clinics SET revision = ?, snapshot = ? WHERE id = ?', next, snapshot, account.clinic_id);
-        await audit(account, 'clinic_saved', next);
-        return next;
+        return writeClinicSnapshot(account, clinic, data.store, 'clinic_saved');
       });
       return respond(response, 200, { revision });
     }

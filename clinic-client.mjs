@@ -62,6 +62,22 @@ export async function openClinic() {
     return inFlight;
   }
 
+  async function commit(operation) {
+    if (submitting) throw new Error(t('Prit derisa të përfundojë ruajtja.'));
+    submitting = true;
+    try {
+      await drain();
+      const saved = await operation();
+      revision = saved.revision;
+      failure = undefined;
+      return saved;
+    } finally {
+      submitting = false;
+      notify();
+      if (pending && !failure) void drain().catch(() => {});
+    }
+  }
+
   return {
     id: initial.clinicId,
     store: initial.store,
@@ -74,19 +90,11 @@ export async function openClinic() {
       timer = setTimeout(() => { if (!submitting) void drain().catch(() => {}); }, 300);
       notify();
     },
-    async commit(store) {
-      if (submitting) throw new Error(t('Prit derisa të përfundojë ruajtja.'));
-      submitting = true;
-      try {
-        await drain();
-        const saved = await clinicRequest('/api/clinic', 'PUT', { revision, store }, initial.clinicId);
-        revision = saved.revision;
-        failure = undefined;
-      } finally {
-        submitting = false;
-        notify();
-        if (pending && !failure) void drain().catch(() => {});
-      }
+    commit(store) {
+      return commit(() => clinicRequest('/api/clinic', 'PUT', { revision, store }, initial.clinicId));
+    },
+    registerPatient(chart) {
+      return commit(() => clinicRequest('/api/patients', 'POST', chart, initial.clinicId));
     },
     async saveProfile(profile) {
       const result = await clinicRequest('/api/profile', 'PUT', profile, initial.clinicId);

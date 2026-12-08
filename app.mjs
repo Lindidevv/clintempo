@@ -69,6 +69,7 @@ const quadrants = [
 let filter = 'all';
 let memory = clinic?.store ?? {};
 let storageError = false;
+let savingClinic = false;
 let activeVisit;
 let activeDraft;
 
@@ -1568,23 +1569,59 @@ function bindRegistration() {
     const tooLong = [...form.elements].find((input) =>
       !input.disabled && input.maxLength > 0 && input.value.length > input.maxLength);
     if (tooLong) return showError(tooLong.name, 'Shkurto tekstin në këtë fushë.');
-    const store = readStore();
     const birth = storedBirthDate(date);
-    const duplicate = allPatients(store).find((patient) => patient.name.toLocaleLowerCase('sq') === name.toLocaleLowerCase('sq') &&
-      patient.birth === birth);
-    if (duplicate) {
-      error.innerHTML = html`Ekziston një kartelë me këtë emër dhe datëlindje. <a class="button outline" href="${patientRoute(duplicate.patientId)}">Hap kartelën ekzistuese</a>`;
-      return;
-    }
-    const patientId = 'DM-' + crypto.randomUUID().slice(0, 8).toUpperCase();
     const chart = {
-      patientId, name, birth, history: [], allergyStatus,
+      name, birth, history: [], allergyStatus,
       allergy: allergyStatus === 'recorded' ? allergy : allergyStatus === 'none' ? 'Asnjë alergji e raportuar' : 'Pa të dhëna',
       chronic: values.get('chronic').trim(), regularMedication: values.get('medication').trim(),
     };
-    const next = { ...store, patients: [...(store.patients ?? []), chart] };
+    const showDuplicate = (target, id) => {
+      target.innerHTML = html`Ekziston një kartelë me këtë emër dhe datëlindje. <a class="button outline" href="${patientRoute(id)}">Hap kartelën ekzistuese</a>`;
+    };
+    if (clinic) {
+      const locationAtSubmit = location.hash;
+      const result = await saveClinicData(() => clinic.registerPatient(chart), error);
+      if (!result) return;
+      memory = result.store;
+      if (location.hash !== locationAtSubmit) {
+        render();
+        return;
+      }
+      if (result.duplicate) {
+        showDuplicate(document.querySelector('#registration-error'), result.patientId);
+        return;
+      }
+      location.hash = patientRoute(result.patientId);
+      return;
+    }
+    const store = readStore();
+    const duplicate = allPatients(store).find((patient) => patient.name.toLocaleLowerCase('sq') === name.toLocaleLowerCase('sq') &&
+      patient.birth === birth);
+    if (duplicate) {
+      showDuplicate(error, duplicate.patientId);
+      return;
+    }
+    const patientId = 'DM-' + crypto.randomUUID().slice(0, 8).toUpperCase();
+    const next = { ...store, patients: [...(store.patients ?? []), { ...chart, patientId }] };
     if (await saveStoredData(next, error)) location.hash = patientRoute(patientId);
   });
+}
+
+async function saveClinicData(operation, error) {
+  if (savingClinic) return undefined;
+  savingClinic = true;
+  workspace.inert = true;
+  window.dispatchEvent(new Event('clinic-save-state'));
+  try {
+    return await operation();
+  } catch (failure) {
+    if (error.isConnected) error.textContent = t(failure.sourceMessage ?? failure.message);
+    return undefined;
+  } finally {
+    savingClinic = false;
+    workspace.inert = false;
+    window.dispatchEvent(new Event('clinic-save-state'));
+  }
 }
 
 async function saveStoredData(store, error, waitForServer = true) {
@@ -1594,17 +1631,9 @@ async function saveStoredData(store, error, waitForServer = true) {
       clinic.stage(store);
       return true;
     }
-    document.body.inert = true;
-    try {
-      await clinic.commit(store);
-      memory = store;
-      return true;
-    } catch (failure) {
-      error.textContent = t(failure.message);
-      return false;
-    } finally {
-      document.body.inert = false;
-    }
+    if (!await saveClinicData(() => clinic.commit(store), error)) return false;
+    memory = store;
+    return true;
   }
   try {
     localStorage.setItem(storageKey, JSON.stringify(store));
@@ -1850,10 +1879,14 @@ function initializeClinic() {
   banner.className = 'clinic-sync';
   banner.hidden = true;
   banner.innerHTML = html('<p role="alert"></p><button type="button" class="button outline">Provo ruajtjen përsëri</button>');
-  workspace.after(banner);
+  const saving = document.createElement('p');
+  saving.className = 'clinic-saving';
+  saving.setAttribute('role', 'status');
+  workspace.after(saving, banner);
   const retry = banner.querySelector('button');
   retry.addEventListener('click', () => { void clinic.flush().catch(() => {}); });
   window.addEventListener('clinic-save-state', () => {
+    saving.textContent = savingClinic ? t('Duke ruajtur në klinikë…') : '';
     banner.hidden = !clinic.error;
     banner.querySelector('p').textContent = clinic.error ?
       t(clinic.error.message) + ' ' + t('Ndryshimet e paruajtura janë ende në këtë skedë.') : '';

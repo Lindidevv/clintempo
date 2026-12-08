@@ -30,3 +30,7 @@
   .clinic-sync { position: fixed; inset: auto 0.6rem 0.6rem; }
   .clinic-counts dt { font-size: 0.79rem; }
 }
+
+.clinic-saving { position: fixed; z-index: 4; inset: auto 1rem 1rem auto; margin: 0; padding: 0.7rem 1rem;
+  border: 1px solid var(--rule); border-radius: var(--control-r); background: var(--surface); color: var(--ink); }
+.clinic-saving:empty { display: none; }

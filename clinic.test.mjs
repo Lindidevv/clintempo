@@ -371,3 +371,53 @@ test('a rejected email can be requested again and using one verification invalid
   assert.deepEqual(verified.data, unknown.data);
   assert.equal(mailbox.length, 2);
 });
+
+
+test('patient registration survives a newer clinic revision, prevents duplicates, and keeps navigation responsive', { timeout: 35000 }, async (t) => {
+  const { base, stop } = await start();
+  t.after(stop);
+  const owner = await request(base, '/api/register', 'POST', testAccount('RegistrationRace'));
+  const { data: initial } = await request(base, '/api/clinic', 'GET', undefined, owner.cookie);
+  const browser = await chromium.launch({ executablePath: await browserBinary(), timeout: 20000 });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.context().addCookies([{ name: 'orl_session', value: owner.cookie.split('=')[1], url: base }]);
+  await page.goto(base + '/?lang=en#faqe=regjistrimi');
+  await page.getByLabel('Full name').fill('Registration race first record');
+  await page.getByLabel('Date of birth').fill('2007-06-27');
+  await page.getByLabel('Allergy status').selectOption('none');
+
+  let release;
+  const untilReleased = new Promise((resolve) => { release = resolve; });
+  t.after(release);
+  await page.route('**/api/patients', async (route) => {
+    await untilReleased;
+    await route.continue();
+  });
+  await page.getByRole('button', { name: 'Save patient record' }).click();
+  await page.locator('.clinic-saving').getByText('Saving to clinic…', { exact: true }).waitFor();
+  const newer = await request(base, '/api/clinic', 'PUT', {
+    revision: initial.revision,
+    store: { chartNotes: {}, patients: [{
+      patientId: 'DM-12345678', name: 'Registration race other record', birth: '02.12.2004', history: [],
+    }] },
+  }, owner.cookie, base, initial.clinicId);
+  assert.equal(newer.response.status, 200);
+  await page.getByRole('link', { name: 'Patients', exact: true }).click();
+  await page.getByRole('heading', { name: 'Patients', exact: true }).waitFor();
+  release();
+  await page.getByText('Registration race first record', { exact: true }).waitFor();
+  await page.getByText('Registration race other record', { exact: true }).waitFor();
+  assert.match(new URL(page.url()).hash, /faqe=pacientet/);
+  assert.equal(await page.locator('body').evaluate((body) => body.inert), false);
+
+  const duplicate = await request(base, '/api/patients', 'POST', {
+    name: 'registration race first record', birth: '27.06.2007', allergyStatus: 'none',
+  }, owner.cookie, base, initial.clinicId);
+  assert.equal(duplicate.response.status, 200);
+  assert.equal(duplicate.data.duplicate, true);
+  assert.equal(duplicate.data.store.patients.length, 2);
+  assert.equal(duplicate.data.store.patients[1].patientId, duplicate.data.patientId);
+  await page.getByText('Registration race first record', { exact: true }).click();
+  await page.getByText('June 2007', { exact: false }).waitFor();
+});
