@@ -44,13 +44,14 @@ const tables = `
 `;
 
 class RequestError extends Error {
-  constructor(status, message) {
+  constructor(status, message, code) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
-const fail = (status, message) => { throw new RequestError(status, message); };
+const fail = (status, message, code) => { throw new RequestError(status, message, code); };
 const jsonObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const emailAddress = (value) => typeof value === 'string' && value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
   ? value.trim().toLowerCase() : '';
@@ -239,30 +240,53 @@ export function createClinicServer({ dbPath = ':memory:', dataKey, publicOrigin,
     const accountPath = locale === 'en' ? '/account?lang=en' : '/account';
     const url = (publicOrigin ?? 'http://' + request.headers.host) + accountPath + '#' + purpose + '=' + token;
     const subject = translate(purpose === 'verify' ? 'Verifiko emailin në ClinTempo' : 'Rivendos fjalëkalimin në ClinTempo', locale);
-    await deliverEmail({ to: account.email, subject, text: subject + ':\n\n' + url });
+    const instructions = translate(purpose === 'verify'
+      ? 'Hap lidhjen për të verifikuar adresën e emailit. Lidhja skadon pas 24 orësh.'
+      : 'Hap lidhjen për të zgjedhur fjalëkalimin e ri. Lidhja skadon pas 30 minutash.', locale);
+    const unsolicited = translate('Nëse nuk e kërkove këtë email, mund ta shpërfillësh.', locale);
+    try {
+      await deliverEmail({ to: account.email, subject, text: instructions + '\n\n' + url + '\n\n' + unsolicited });
+    } catch (error) {
+      console.error('ClinTempo mail failed:', purpose, Number.isInteger(error.providerStatus) ? error.providerStatus : 'transport');
+      fail(503, 'Emaili nuk mund të dërgohej. Provo përsëri pas pak.', 'email_unavailable');
+    }
   };
   const useLink = async (token, purpose) => {
     if (typeof token !== 'string' || !secureToken.test(token)) fail(400, 'Lidhja është e pavlefshme ose ka skaduar.');
-    const row = await db.get('DELETE FROM account_links WHERE digest = ? AND purpose = ? AND expires > ? RETURNING doctor_id', hash(token), purpose, Date.now());
-    if (!row) fail(400, 'Lidhja është e pavlefshme ose ka skaduar.');
-    return row.doctor_id;
+    const digest = hash(token);
+    const account = await db.get('SELECT doctor_id FROM account_links WHERE digest = ? AND purpose = ? AND expires > ?', digest, purpose, Date.now());
+    if (!account) fail(400, 'Lidhja është e pavlefshme ose ka skaduar.');
+    // Serialize consumption of sibling links for this account, including simultaneous reset attempts.
+    await db.run('UPDATE doctors SET verified = verified WHERE id = ?', account.doctor_id);
+    const used = await db.get('DELETE FROM account_links WHERE digest = ? AND purpose = ? AND expires > ? RETURNING doctor_id', digest, purpose, Date.now());
+    if (!used) fail(400, 'Lidhja është e pavlefshme ose ka skaduar.');
+    await db.run('DELETE FROM account_links WHERE doctor_id = ? AND purpose = ?', used.doctor_id, purpose);
+    return used.doctor_id;
   };
   const dummyRecord = '00000000000000000000000000000000:' + '00'.repeat(32);
 
   async function api(path, request, response) {
     const method = request.method;
     if (method !== 'GET') checkOrigin(request);
-    if (method === 'POST' && ['/api/register', '/api/login', '/api/recover'].includes(path)) {
+    if (method === 'POST' && ['/api/register', '/api/login', '/api/recover', '/api/resend'].includes(path)) {
       if (publicOrigin && !deliverEmail && path !== '/api/login') {
         fail(503, 'Shërbimi i emailit për llogaritë nuk është ende në dispozicion.');
       }
       const data = await readJson(request);
       const email = emailAddress(data.email);
       if (!email) fail(400, 'Shkruaj një adresë të vlefshme emaili.');
-      await throttle(request, path, email);
+      const emailRequest = path === '/api/recover' || path === '/api/resend';
+      await throttle(request, emailRequest ? 'account-email' : path, email);
       let account = await db.get('SELECT * FROM doctors WHERE email = ?', email);
-      if (path === '/api/recover') {
-        if (account) await sendLink(account, account.verified ? 'reset' : 'verify', request);
+      if (emailRequest) {
+        if (account && (path === '/api/recover' || !account.verified)) {
+          try {
+            await sendLink(account, account.verified ? 'reset' : 'verify', request);
+          } catch (error) {
+            if (error.code !== 'email_unavailable') throw error;
+            // Keep the public response the same for existing and unknown accounts.
+          }
+        }
         return respond(response, 200, { delivery: Boolean(deliverEmail) });
       }
       if (path === '/api/login') {
@@ -270,7 +294,7 @@ export function createClinicServer({ dbPath = ':memory:', dataKey, publicOrigin,
             !await matchesPassword(data.password, account?.password ?? dummyRecord) || !account) {
           fail(401, 'Emaili ose fjalëkalimi nuk është i saktë.');
         }
-        if (!account.verified) fail(403, 'Verifiko emailin përpara hyrjes.');
+        if (!account.verified) fail(403, 'Verifiko emailin përpara hyrjes.', 'email_unverified');
         await issueSession(account, request, response);
         return respond(response, 200, {});
       }
@@ -404,7 +428,7 @@ export function createClinicServer({ dbPath = ':memory:', dataKey, publicOrigin,
       }
       return await serveStatic(request, response);
     } catch (error) {
-      if (error instanceof RequestError) return respond(response, error.status, { error: error.message });
+      if (error instanceof RequestError) return respond(response, error.status, { error: error.message, ...(error.code ? { code: error.code } : {}) });
       console.error('Clinic request failed:', error.code ?? error.name);
       return respond(response, 500, { error: 'Shërbimi nuk e përpunoi kërkesën. Provo përsëri.' });
     }
@@ -413,20 +437,34 @@ export function createClinicServer({ dbPath = ':memory:', dataKey, publicOrigin,
   return server;
 }
 
-export async function clinicRuntimeSettings() {
-  const publicOrigin = process.env.ORL_PUBLIC_ORIGIN;
+export async function clinicRuntimeSettings(publicOrigin = process.env.ORL_PUBLIC_ORIGIN) {
   let deliverEmail;
   const from = process.env.ORL_MAIL_FROM;
   const resendKey = process.env.ORL_RESEND_API_KEY || process.env.RESEND_API_KEY;
   if (resendKey && from) {
     deliverEmail = async (message) => {
-      const response = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: { Authorization: 'Bearer ' + resendKey, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...message, from }),
-        signal: AbortSignal.timeout(10000),
-      });
-      if (!response.ok) throw new Error('Transactional email delivery failed.');
+      const headers = {
+        Authorization: 'Bearer ' + resendKey,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': randomUUID(),
+      };
+      const body = JSON.stringify({ ...message, from });
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        let response;
+        try {
+          response = await fetch('https://api.resend.com/emails', {
+            method: 'POST', headers, body, signal: AbortSignal.timeout(5000),
+          });
+        } catch (error) {
+          if (attempt === 0) continue;
+          throw error;
+        }
+        if (response.ok) return;
+        if (attempt === 0 && response.status >= 500) continue;
+        const error = new Error('Transactional email delivery failed.');
+        error.providerStatus = response.status;
+        throw error;
+      }
     };
   } else if (process.env.ORL_SMTP_URL && from) {
     const { default: nodemailer } = await import('nodemailer');

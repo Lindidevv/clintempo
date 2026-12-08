@@ -27,21 +27,22 @@
       <p class="account-pilot">Përdor të dhëna fiktive në versionin pilot.</p>
     </section>
     <section class="account-card" aria-labelledby="account-form-title">
-      <h2 id="account-form-title">Hyr në klinikë</h2>
+      <h2 id="account-form-title" tabindex="-1">Hyr në klinikë</h2>
       <form id="account-form" method="post" action="/account" hidden>
         <label class="field" data-account-fields="register"><span>Emri i plotë</span><input name="name" autocomplete="name" maxlength="100" required></label>
         <label class="field" data-account-fields="register"><span>Emri i klinikës</span><input name="clinic" autocomplete="organization" maxlength="100" required></label>
         <label class="field" data-account-fields="register"><span>Specialiteti</span><input name="specialty" value="Otorinolaringologji" maxlength="100" required></label>
-        <label class="field" data-account-fields="login register recover"><span>Emaili</span><input name="email" type="email" autocomplete="username" maxlength="254" required></label>
+        <label class="field" data-account-fields="login register recover resend"><span>Emaili</span><input name="email" type="email" autocomplete="username" maxlength="254" required></label>
         <label class="field" data-account-fields="login register reset"><span>Fjalëkalimi</span><input name="password" type="password" maxlength="128" autocomplete="current-password" required></label>
         <p id="password-help" class="subtle" hidden>Përdor të paktën 15 karaktere.</p>
-        <p id="account-error" class="input-error" role="alert"></p>
         <button type="submit" class="button primary" id="account-submit">Hyr</button>
       </form>
+      <p id="account-error" class="input-error" role="alert"></p>
       <p id="account-notice" class="subtle" role="status"></p>
       <nav class="account-actions" aria-label="Veprimet e llogarisë">
         <a data-account-mode="register" href="#register">Krijo llogari</a>
         <a data-account-mode="recover" href="#recover">Ndihmë me hyrjen</a>
+        <a data-account-mode="resend" href="#resend">Nuk e more emailin? Dërgoje sërish</a>
         <a data-account-mode="login" href="#login">Kthehu te hyrja</a>
       </nav>
       <noscript>Aktivizo JavaScript për të përdorur llogarinë tënde.</noscript>

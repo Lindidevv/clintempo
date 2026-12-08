@@ -12,6 +12,23 @@
   "routes": [
     {
       "src": "/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "klinika-orl.vercel.app"
+        }
+      ],
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "status": 308,
+      "headers": {
+        "Location": "https://clintempo.vercel.app/$1"
+      }
+    },
+    {
+      "src": "/(.*)",
       "dest": "/api/clinic-handler?__orl_path=$1"
     }
   ],

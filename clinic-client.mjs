@@ -17,8 +17,11 @@ export async function clinicRequest(path, method = 'GET', body, clinicId) {
   }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const error = new Error(t(data.error || 'Kërkesa nuk u përpunua.'));
+    const sourceMessage = data.error || 'Kërkesa nuk u përpunua.';
+    const error = new Error(t(sourceMessage));
+    error.sourceMessage = sourceMessage;
     error.status = response.status;
+    error.code = data.code;
     throw error;
   }
   return data;

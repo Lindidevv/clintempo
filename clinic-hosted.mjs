@@ -1,10 +1,10 @@
 import pg from 'pg';
 import { clinicRuntimeSettings, createClinicServer } from './clinic-server.mjs';
 
-export function hostedClinic({ configurePool = () => {}, assetsRoot } = {}) {
+export function hostedClinic({ configurePool = () => {}, assetsRoot, publicOrigin } = {}) {
   let pending;
   async function start() {
-    const settings = await clinicRuntimeSettings();
+    const settings = await clinicRuntimeSettings(publicOrigin);
     const connectionString = process.env.DATABASE_URL_POOLED || process.env.DATABASE_URL || process.env.POSTGRES_URL;
     if (!settings.publicOrigin || !connectionString) {
       throw new Error('Hosted clinics require ORL_PUBLIC_ORIGIN and a pooled Postgres connection.');

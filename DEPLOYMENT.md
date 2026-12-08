@@ -5,13 +5,13 @@ The clinic server and the existing ChatGPT Sites demo are separate applications.
 
 ## Runtime and configuration
 
-The Vercel function runs on Node.js 24 in Frankfurt. It serves the Albanian sign-in and workspace as well as the clinic API. It uses a persistent PostgreSQL database, since the function filesystem is temporary. The local installation continues to use SQLite. [Vercel runtime](https://vercel.com/docs/functions/runtimes) · [Vercel Postgres](https://vercel.com/docs/postgres)
+The Vercel function runs on Node.js 24 in Frankfurt. It serves the Albanian and English sign-in and workspace as well as the clinic API. It uses a persistent PostgreSQL database, since the function filesystem is temporary. The local installation continues to use SQLite. [Vercel runtime](https://vercel.com/docs/functions/runtimes) · [Vercel Postgres](https://vercel.com/docs/postgres)
 
 Set the following as server-side environment variables for the clinic project. Create a separate database for the pilot. Keep database and email credentials out of browser bundles, Git and shared logs.
 
 | Variable | Value |
 | --- | --- |
-| `ORL_PUBLIC_ORIGIN` | Exact HTTPS origin of the Vercel or assigned custom domain, without a trailing slash. |
+| `ORL_PUBLIC_ORIGIN` | Exact HTTPS origin of the installation, without a trailing slash. On Vercel production, the legacy ClinTempo origin is mapped to the branded origin for account requests and links. |
 | `DATABASE_URL` | Pooled PostgreSQL connection string from the connected database. Use an encrypted connection, a dedicated role and a database in an approved region. |
 | `ORL_DATA_KEY` | Persistent 32-byte key encoded as base64. Generate once with `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"`. Store the key in the host's secret settings and keep a secured backup separate from the database. |
 | `ORL_MAIL_FROM` | Verified sender address for account email. |

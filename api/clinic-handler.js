@@ -1,7 +1,12 @@
 import { attachDatabasePool } from '@vercel/functions';
 import { hostedClinic } from '../clinic-hosted.mjs';
 
-const backend = hostedClinic({ configurePool: attachDatabasePool });
+// Move the existing clinic's production installation to its branded domain.
+const configuredOrigin = process.env.ORL_PUBLIC_ORIGIN;
+const isClinTempoMigration = process.env.VERCEL_ENV === 'production' &&
+  configuredOrigin === 'https://klinika-orl.vercel.app';
+const publicOrigin = isClinTempoMigration ? 'https://clintempo.vercel.app' : configuredOrigin;
+const backend = hostedClinic({ configurePool: attachDatabasePool, publicOrigin });
 
 export default async function clinicHandler(request, response) {
   try {

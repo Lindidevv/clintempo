@@ -301,9 +301,15 @@ test('English registration and recovery send localized links and keep the accoun
   await page.getByLabel('Email').fill(account.email);
   await page.getByLabel('Password').fill(account.password);
   await page.getByRole('button', { name: 'Create an account' }).click();
-  await page.getByRole('status').getByText('Check your inbox to verify your email address.').waitFor();
+  await page.getByRole('heading', { name: 'Check your email', exact: true }).waitFor();
+  await page.getByRole('status').getByText(/verification link.*Spam or Junk/).waitFor();
   assert.equal(mailbox[0].subject, 'Verify your ClinTempo email address');
-  const verifyLink = mailbox[0].text.match(/http\S+/)[0];
+  await page.getByRole('link', { name: 'Didn’t get the email? Resend it' }).click();
+  assert.equal(await page.getByLabel('Email').inputValue(), account.email);
+  await page.getByRole('button', { name: 'Send verification link' }).click();
+  await page.getByRole('status').getByText(/we’ll send a new link.*Spam or Junk/).waitFor();
+  assert.equal(mailbox.length, 2);
+  const verifyLink = mailbox[1].text.match(/http\S+/)[0];
   assert.match(verifyLink, /\/account\?lang=en#verify=/);
   const fresh = await browser.newPage();
   await fresh.goto(verifyLink);
@@ -313,7 +319,42 @@ test('English registration and recovery send localized links and keep the accoun
   await fresh.getByRole('link', { name: 'Trouble signing in?' }).click();
   await fresh.getByLabel('Email').fill(account.email);
   await fresh.getByRole('button', { name: 'Send link' }).click();
-  await fresh.getByRole('status').getByText(/we’ll send you a link/).waitFor();
-  assert.equal(mailbox[1].subject, 'Reset your ClinTempo password');
-  assert.match(mailbox[1].text, /\/account\?lang=en#reset=/);
+  await fresh.getByRole('status').getByText(/we’ll send a ClinTempo link.*Spam or Junk/).waitFor();
+  assert.equal(mailbox[2].subject, 'Reset your ClinTempo password');
+  assert.match(mailbox[2].text, /\/account\?lang=en#reset=/);
+});
+
+
+test('a rejected email can be requested again and using one verification invalidates the others', async (t) => {
+  const mailbox = [];
+  let send = false;
+  const { base, stop } = await start({
+    deliverEmail: async (message) => {
+      if (!send) throw new Error('Synthetic provider failure');
+      mailbox.push(message);
+    },
+  });
+  t.after(stop);
+  const account = testAccount('Retry');
+  const failed = await request(base, '/api/register', 'POST', account);
+  assert.equal(failed.response.status, 503);
+  assert.equal(failed.data.code, 'email_unavailable');
+  const login = await request(base, '/api/login', 'POST', account);
+  assert.equal(login.response.status, 403);
+  assert.equal(login.data.code, 'email_unverified');
+
+  send = true;
+  const first = await request(base, '/api/resend', 'POST', { email: account.email });
+  const unknown = await request(base, '/api/resend', 'POST', { email: 'unregistered@example.test' });
+  assert.equal(first.response.status, 200);
+  assert.deepEqual(unknown.data, first.data);
+  assert.equal(mailbox.length, 1);
+  await request(base, '/api/resend', 'POST', { email: account.email });
+  const [older, current] = mailbox.map((message) => message.text.match(/#verify=([\w-]+)/)[1]);
+  assert.equal((await request(base, '/api/verify', 'POST', { token: current })).response.status, 200);
+  assert.equal((await request(base, '/api/verify', 'POST', { token: older })).response.status, 400);
+  assert.equal((await request(base, '/api/login', 'POST', account)).response.status, 200);
+  const verified = await request(base, '/api/resend', 'POST', { email: account.email });
+  assert.deepEqual(verified.data, unknown.data);
+  assert.equal(mailbox.length, 2);
 });
