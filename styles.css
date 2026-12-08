@@ -249,6 +249,7 @@ small { font-size: 0.79rem; }
 .chart-details { margin: 1rem 0 1.4rem; overflow-wrap: anywhere; }
 .patient-chart .empty-inline { margin: 0.35rem 0 1rem; }
 .patient-chart h2 { margin-top: 0.8rem; }
+#register-patient [aria-invalid="true"] { border-color: var(--warning); }
 #registration-error:empty { margin: 0; }
 #registration-error:not(:empty) { margin-bottom: 0.75rem; }
 .visit-meta dd, .allergy p { overflow-wrap: anywhere; }

@@ -82,9 +82,6 @@ export async function openClinic() {
         const saved = await clinicRequest('/api/clinic', 'PUT', { revision, store }, initial.clinicId);
         revision = saved.revision;
         failure = undefined;
-      } catch (error) {
-        failure = error;
-        throw error;
       } finally {
         submitting = false;
         notify();

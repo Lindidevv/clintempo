@@ -115,8 +115,17 @@ function chronological(a, b) {
   return (a.day + a.time).localeCompare(b.day + b.time);
 }
 
+function storedBirthDate(day) {
+  return day.split('-').reverse().join('.');
+}
+
 function dateLabel(day) {
-  return language === 'en' && isDay(day) ? longDates.en.format(new Date(day)) : day.split('-').reverse().join('.');
+  return language === 'en' && isDay(day) ? longDates.en.format(new Date(day)) : storedBirthDate(day);
+}
+
+function birthLabel(value) {
+  const iso = value.split('.').reverse().join('-');
+  return language === 'en' && isDay(iso) ? dateLabel(iso) : value;
 }
 
 const longDates = Object.fromEntries(['sq', 'en'].map((locale) =>
@@ -231,7 +240,7 @@ function renderQueue() {
   const term = queueSearch.value.trim().toLocaleLowerCase('sq');
   const entries = booked.filter((visit) => {
     const closed = Boolean(draftFor(visit, store).finalizedAt);
-    const matches = (visit.name + ' ' + visit.patientId + ' ' + visit.birth).toLocaleLowerCase('sq').includes(term);
+    const matches = (visit.name + ' ' + visit.patientId + ' ' + visit.birth + ' ' + birthLabel(visit.birth)).toLocaleLowerCase('sq').includes(term);
     return visit.day === day && matches && (filter === 'all' || (filter === 'done' ? closed : !closed));
   }).sort(chronological);
   queue.innerHTML = entries.length ? entries.map((visit) => {
@@ -239,7 +248,7 @@ function renderQueue() {
     const closed = draft.finalizedAt;
     const active = visit.id === id && !directories.includes(page);
     return html`<a class="queue-row" href="${route(visit.id, closed ? 'raporti' : 'ekzaminimi')}" ${active ? 'aria-current="true"' : ''}>
-      <span class="queue-time">${visit.time}</span><span class="queue-copy"><strong>${escape(visit.name)}</strong><small>${visit.patientId} / ${visit.birth}</small><small>${closed ? t('Përfunduar') : draft.diagnoses.length ? t('Draft në punë') : t(visit.type)}</small></span>
+      <span class="queue-time">${visit.time}</span><span class="queue-copy"><strong>${escape(visit.name)}</strong><small>${visit.patientId} / ${escape(birthLabel(visit.birth))}</small><small>${closed ? t('Përfunduar') : draft.diagnoses.length ? t('Draft në punë') : t(visit.type)}</small></span>
       ${active ? icon('arrow') : ''}</a>`;
   }).join('') : html('<p class="queue-empty">S’u gjet asnjë vizitë. Ndryshoni filtrin ose kërkimin.</p>');
   for (const control of document.querySelectorAll('[data-filter]')) {
@@ -511,9 +520,9 @@ function photoEditor() {
         <option>Djathtas</option><option>Majtas</option><option>Të dyja anët</option></select></label>
       <label class="field"><span>Përshkrimi</span><input type="text" id="photo-title" maxlength="180"></label>
       </div><label class="visit-checkbox"><input type="checkbox" id="new-photo-report">Përfshi foton e re në raport</label>
-      <label class="field"><span>Shto foto demonstrimi (PNG, JPEG, WebP)</span>
+      <label class="field"><span>${t(clinicMode ? 'Shto foto klinike (PNG, JPEG, WebP)' : 'Shto foto demonstrimi (PNG, JPEG, WebP)')}</span>
       <input type="file" id="photo-file" accept="image/png,image/jpeg,image/webp" aria-describedby="photo-help"></label>
-      <p id="photo-help" class="subtle">Deri në 3 foto, secila deri në 400 KB. Përdor vetëm imazhe fiktive.</p>
+      <p id="photo-help" class="subtle">Deri në 3 foto, secila deri në 400 KB.${clinicMode ? '' : ' ' + t('Përdor vetëm imazhe fiktive.')}</p>
       <p class="input-error" id="photo-error" role="alert"></p>`}
     ${(activeDraft.photos ?? []).map((photo) => html`<div class="photo-row">${photoFigure(photo)}
       ${activeDraft.finalizedAt ? html`<p class="subtle">${photo.inReport ? 'Në raport' : 'Vetëm në vizitë'}</p>` : html`<div class="photo-actions">
@@ -720,7 +729,7 @@ function diagnoses() {
     ${activeDraft.finalizedAt ? '' : html`<form id="diagnosis-form" class="diagnosis-form">
       <label class="field"><span>Kërko diagnozën</span><input id="code-search" type="search" placeholder="Shkruaj kodin ICD-10 ose emrin"></label>
       <div id="code-results" class="code-results" role="group" aria-label="Rezultatet e kërkimit"></div>
-      <p id="chosen-code" class="subtle" role="status">Katalog demonstrues. Mund të shkruash edhe diagnozën me tekst.</p>
+      <p id="chosen-code" class="subtle" role="status">${t(clinicMode ? 'Katalog i kufizuar ICD-10. Mund të shkruash edhe diagnozën me tekst.' : 'Katalog demonstrues. Mund të shkruash edhe diagnozën me tekst.')}</p>
       <div class="form-grid">
         <label class="field"><span>Diagnoza me tekst</span><input name="custom" maxlength="180"></label>
         <label class="field"><span>Ana e diagnozës</span><select name="side"><option value="">Pa anë të shënuar</option><option>Djathtas</option><option>Majtas</option><option>Dyanësore</option></select></label>
@@ -823,7 +832,7 @@ function resultsInbox() {
     ${tests.length ? html`<ul class="directory-list">${tests.map((test) => {
       const visit = byId.get(test.visitId);
       return html`<li><a href="${route(visit.id, 'rezultatet', test.id)}">
-        <span><strong>${escape(test.name)}</strong><small>${escape(visit.name)} / ${visit.birth} / ${dateLabel(visit.day)}</small></span>
+        <span><strong>${escape(test.name)}</strong><small>${escape(visit.name)} / ${escape(birthLabel(visit.birth))} / ${dateLabel(visit.day)}</small></span>
         <span>${escape(testStatus(test))} ${icon('arrow')}</span></a></li>`;
     }).join('')}</ul>` : html('<p class="empty-inline">Nuk ka kërkesa të regjistruara. Shto një kërkesë nga vizita.</p>')}
   </section>`;
@@ -895,7 +904,7 @@ function history() {
     ${completed.map((visit) => html`<li><div><strong>${escape(visitReason(visit))}</strong><small>${dateLabel(visit.day)}</small></div>
       <a class="button outline" href="${route(visit.id, 'raporti')}">Hap raportin</a></li>`).join('')}
     ${rows.map(([date, title, text]) => html`<li><div><strong>${escape(t(title))}</strong><small>${date}</small><p>${escape(t(text))}</p></div></li>`).join('')}</ul>` :
-      html('<p class="empty-inline">Nuk ka vizita të mëparshme në dosjen demonstruese.</p>')}</section>`;
+      html`<p class="empty-inline">${t(clinicMode ? 'Nuk ka vizita të mëparshme.' : 'Nuk ka vizita të mëparshme në dosjen demonstruese.')}</p>`}</section>`;
 }
 
 function reportValue(key) {
@@ -1011,10 +1020,10 @@ function hearingReport() {
 }
 
 function patientReportHeader(title, draft) {
-  return html`<header><span>${clinicMode ? t('Version pilot •') + ' ' + escape(clinic.profile.clinic) : t('Shembull demonstrues')}${draft ? ' / Draft' : ''}</span><h2>${escape(t(title))}</h2>
+  return html`<header><span>${clinicMode ? escape(clinic.profile.clinic) : t('Shembull demonstrues')}${draft ? ' / Draft' : ''}</span><h2>${escape(t(title))}</h2>
     <dl class="report-identity">
       <div><dt>Pacienti</dt><dd>${escape(activeVisit.name)}</dd></div>
-      <div><dt>Datëlindja</dt><dd>${activeVisit.birth}</dd></div>
+      <div><dt>Datëlindja</dt><dd>${escape(birthLabel(activeVisit.birth))}</dd></div>
       <div><dt>Kartela</dt><dd>${activeVisit.patientId}</dd></div>
       <div><dt>Vizita / data</dt><dd>${activeVisit.reference ?? activeVisit.id} / ${dateLabel(activeVisit.day)}</dd></div>
     </dl></header>`;
@@ -1276,7 +1285,7 @@ function encounter(page, group, type) {
   return html`<div class="visit-heading"><header class="patient">
     <div class="patient-title">
       <span class="patient-initials" aria-hidden="true">${escape(initials(activeVisit.name))}</span>
-      <div><h1>${escape(activeVisit.name)}</h1><p>${activeVisit.birth} <span class="meta-separator"></span> Kartela ${activeVisit.patientId}</p></div>
+      <div><h1>${escape(activeVisit.name)}</h1><p>${escape(birthLabel(activeVisit.birth))} <span class="meta-separator"></span> Kartela ${activeVisit.patientId}</p></div>
     </div>
     <div class="visit-id"><span class="status">${icon(activeDraft.finalizedAt ? 'check' : 'clock')}${t(activeDraft.finalizedAt ? 'Vizitë e përfunduar' : 'Vizitë në punë')}</span><small>Vizita ${activeVisit.reference ?? activeVisit.id} / ${dateLabel(activeVisit.day)}</small></div>
   </header>
@@ -1292,7 +1301,7 @@ function encounter(page, group, type) {
   </footer>
   <dialog id="finish-dialog" aria-labelledby="finish-title"><form method="dialog">
     <h2 id="finish-title">Përfundo vizitën?</h2><p>Kontrollo pacientin dhe të dhënat e vizitës përpara konfirmimit.</p>
-    <p><strong>${escape(activeVisit.name)}</strong><br>${activeVisit.birth} / ${activeVisit.patientId}</p>
+    <p><strong>${escape(activeVisit.name)}</strong><br>${escape(birthLabel(activeVisit.birth))} / ${activeVisit.patientId}</p>
     <p>Shënimet e kësaj vizite mbyllen për redaktim.</p>
     ${activeDraft.fields.chartDiagnosis || activeDraft.fields.chartTherapy ?
       html('<p>Shënimet e zgjedhura nga diagnozat ose terapia shtohen edhe në kartelën e pacientit.</p>') : ''}
@@ -1309,7 +1318,7 @@ function directory(page) {
     ${archive ? html('<div class="directory-actions"><a class="button outline" href="#faqe=radha-e-rezultateve">Radha e rezultateve</a><a class="button outline" href="#faqe=arka">Arka</a></div>') : html('<a class="button primary" href="#faqe=regjistrimi">Regjistro pacient</a>')}</div>
     <p class="subtle">${t(archive ? (clinicMode ? 'Raportet e vizitave të përfunduara në klinikë.' : 'Raportet e vizitave të përfunduara në këtë shfletues.') : clinicMode ? 'Kartelat e klinikës tënde.' : 'Kartelat e pacientëve demonstrues.')}</p>
     ${entries.length ? html`<ul class="directory-list">${entries.map((entry) => html`<li><a href="${archive ? route(entry.id, 'raporti') : patientRoute(entry.patientId)}">
-      <span><strong>${escape(entry.name)}</strong><small>${entry.birth} / ${entry.patientId}</small></span><span>${archive ? dateLabel(entry.day) : t('Kartela')} ${icon('arrow')}</span></a></li>`).join('')}</ul>` :
+      <span><strong>${escape(entry.name)}</strong><small>${escape(birthLabel(entry.birth))} / ${entry.patientId}</small></span><span>${archive ? dateLabel(entry.day) : t('Kartela')} ${icon('arrow')}</span></a></li>`).join('')}</ul>` :
       archive ? html('<p class="empty-inline">Përfundo një vizitë që raporti të shfaqet këtu.</p>') :
       html('<p class="empty-inline">Nuk ka pacientë të regjistruar.</p>')}
   </section>`;
@@ -1385,7 +1394,7 @@ function checkout() {
   }
   return html`<section class="content-section results checkout"><div class="section-head"><h2>Pagesa e vizitës</h2>
     <a class="button outline" href="#faqe=arka">Radha e arkës</a></div>
-    <p class="subtle">Regjistër demonstrues. Asnjë pagesë reale nuk kryhet këtu.</p>
+    <p class="subtle">${t(clinicMode ? 'Pagesat regjistrohen këtu pasi të merren.' : 'Regjistër demonstrues. Asnjë pagesë reale nuk kryhet këtu.')}</p>
     <form class="result-form" id="checkout-catalog" data-action="catalog"><h3>Çka u bë sot</h3>
       <label class="field single-line"><span>Shërbimi</span><select name="service" aria-label="Shërbimi" required>
       <option value="">Zgjidhni shërbimin</option>${serviceCatalog.map(([service, cents], index) =>
@@ -1473,7 +1482,7 @@ function patientChart(patientId) {
   if (!patient) return html('<section class="directory"><h1>Kartela nuk u gjet</h1><p><a class="button outline" href="#faqe=pacientet">Shiko pacientët</a></p></section>');
   const appointments = allVisits(store).filter((visit) => visit.patientId === patientId).sort((a, b) => chronological(b, a));
   return html`<section class="directory patient-chart">
-    <div class="section-head"><div><h1>${escape(patient.name)}</h1><p class="subtle">${patient.birth} / Kartela ${patient.patientId}</p></div>
+    <div class="section-head"><div><h1>${escape(patient.name)}</h1><p class="subtle">${escape(birthLabel(patient.birth))} / Kartela ${patient.patientId}</p></div>
       <a class="button primary" href="${agendaRoute(demoDay, patientId)}">Rezervo termin</a></div>
     ${allergySummary(patient)}
     <dl class="report-fields chart-details">
@@ -1495,8 +1504,8 @@ function patientChart(patientId) {
 
 function registration() {
   return html`<section class="directory"><h1>Regjistro pacient</h1>
-    <p class="subtle">Përdor vetëm të dhëna fiktive për demonstrim.</p>
-    <form id="register-patient" class="appointment-form">
+    ${clinicMode ? '' : html('<p class="subtle">Përdor vetëm të dhëna fiktive për demonstrim.</p>')}
+    <form id="register-patient" class="appointment-form" novalidate>
       <div class="form-grid">
         <label class="field"><span>Emri dhe mbiemri</span><input name="name" maxlength="120" required></label>
         <label class="field"><span>Datëlindja</span><input name="birth" type="date" max="${demoDay}" required></label>
@@ -1518,29 +1527,53 @@ function registration() {
 function bindRegistration() {
   const form = document.querySelector('#register-patient');
   const error = document.querySelector('#registration-error');
-  form.elements.allergyStatus.addEventListener('change', () => {
+  const clearError = () => {
+    error.textContent = '';
+    for (const field of form.querySelectorAll('[aria-invalid]')) {
+      field.removeAttribute('aria-invalid');
+      field.removeAttribute('aria-describedby');
+    }
+  };
+  const showError = (field, message) => {
+    const input = form.elements[field];
+    input.setAttribute('aria-invalid', 'true');
+    input.setAttribute('aria-describedby', error.id);
+    error.textContent = t(message);
+    input.focus();
+  };
+  const toggleAllergy = () => {
     const hasAllergy = form.elements.allergyStatus.value === 'recorded';
     document.querySelector('#allergy-detail').hidden = !hasAllergy;
+    form.elements.allergy.disabled = !hasAllergy;
     form.elements.allergy.required = hasAllergy;
-  });
+  };
+  toggleAllergy();
+  form.elements.allergyStatus.addEventListener('change', toggleAllergy);
+  form.addEventListener('input', clearError);
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
+    clearError();
     const values = new FormData(form);
-    const name = values.get('name').trim().replace(/\s+/g, ' ');
+    const name = values.get('name').trim().replace(/\s+/gu, ' ');
     const date = values.get('birth');
     const allergyStatus = values.get('allergyStatus');
-    const allergy = values.get('allergy').trim();
-    if (!name || !isDay(date) || date > demoDay || !['unknown', 'none', 'recorded'].includes(allergyStatus) ||
-        (allergyStatus === 'recorded' && !allergy)) {
-      error.textContent = t('Kontrollo emrin, datëlindjen dhe alergjinë e raportuar.');
-      return;
+    const allergy = (values.get('allergy') ?? '').trim();
+    if (!name) return showError('name', 'Shkruaj emrin e pacientit.');
+    if (!isDay(date) || date.startsWith('0000')) return showError('birth', 'Shëno një datëlindje të vlefshme.');
+    if (date > demoDay) return showError('birth', 'Datëlindja nuk mund të jetë në të ardhmen.');
+    if (!['unknown', 'none', 'recorded'].includes(allergyStatus)) {
+      return showError('allergyStatus', 'Zgjidh gjendjen e alergjive.');
     }
+    if (allergyStatus === 'recorded' && !allergy) return showError('allergy', 'Shëno alergjinë e raportuar.');
+    const tooLong = [...form.elements].find((input) =>
+      !input.disabled && input.maxLength > 0 && input.value.length > input.maxLength);
+    if (tooLong) return showError(tooLong.name, 'Shkurto tekstin në këtë fushë.');
     const store = readStore();
-    const birth = dateLabel(date);
+    const birth = storedBirthDate(date);
     const duplicate = allPatients(store).find((patient) => patient.name.toLocaleLowerCase('sq') === name.toLocaleLowerCase('sq') &&
       patient.birth === birth);
     if (duplicate) {
-      error.innerHTML = `Ekziston një kartelë me këtë emër dhe datëlindje. <a class="button outline" href="${patientRoute(duplicate.patientId)}">Hap kartelën ekzistuese</a>`;
+      error.innerHTML = html`Ekziston një kartelë me këtë emër dhe datëlindje. <a class="button outline" href="${patientRoute(duplicate.patientId)}">Hap kartelën ekzistuese</a>`;
       return;
     }
     const patientId = 'DM-' + crypto.randomUUID().slice(0, 8).toUpperCase();
@@ -1594,14 +1627,14 @@ function schedule(day, selectedPatient = '') {
     <div id="agenda-entries">${entries.length ? html`<ul class="directory-list">${entries.map((visit) => {
       const completed = draftFor(visit, store).finalizedAt;
       return html`<li><a href="${route(visit.id, completed ? 'raporti' : 'ekzaminimi')}">
-        <span><strong>${escape(visit.name)}</strong><small>${visit.patientId} / ${visit.birth}</small></span>
+        <span><strong>${escape(visit.name)}</strong><small>${visit.patientId} / ${escape(birthLabel(visit.birth))}</small></span>
         <span>${visit.time} ${completed ? ' / ' + t('Përfunduar') : ''} ${icon('arrow')}</span></a></li>`;
     }).join('')}</ul>` : html('<p class="empty-inline">Nuk ka termine për këtë datë.</p>')}</div>
     <form id="book-appointment" class="appointment-form">
       <h2>Rezervo një termin</h2>
       <div class="form-grid">
         <label class="field"><span>Pacienti</span><select name="patient" aria-label="Pacienti" required><option value="">Përzgjidh pacientin</option>
-          ${allPatients(store).map((patient) => html`<option value="${patient.patientId}" ${patient.patientId === selectedPatient ? 'selected' : ''}>${escape(patient.name)} / ${patient.birth}</option>`).join('')}
+          ${allPatients(store).map((patient) => html`<option value="${patient.patientId}" ${patient.patientId === selectedPatient ? 'selected' : ''}>${escape(patient.name)} / ${escape(birthLabel(patient.birth))}</option>`).join('')}
         </select></label>
         <label class="field"><span>Lloji i terminit</span><select name="type"><option>Kontroll</option><option>Vizitë e parë</option></select></label>
         <label class="field"><span>Data e terminit</span><input type="date" name="day" value="${day}" required></label>
@@ -1685,7 +1718,7 @@ function activity() {
   const range = activityRange();
   return html`<section class="directory activity">
     <h1>Aktiviteti i ordinancës</h1>
-    <p class="subtle">Numërim sipas datës së terminit për vizitat në këtë shfletues.</p>
+    <p class="subtle">${t(clinicMode ? 'Vizitat e klinikës sipas datës së terminit.' : 'Numërim sipas datës së terminit për vizitat në këtë shfletues.')}</p>
     <form id="activity-filter" class="activity-filter">
       <label class="field"><span>Nga data</span><input type="date" name="from" value="${range.from}" required></label>
       <label class="field"><span>Deri më</span><input type="date" name="through" value="${range.through}" required></label>
@@ -1734,7 +1767,6 @@ function clinicDashboard() {
   return html`<section class="directory clinic-dashboard">
     <div class="section-head"><div><h1>${escape(clinic.profile.clinic)}</h1><p class="subtle">${escape(clinic.profile.name)} · ${escape(clinic.profile.specialty)}</p></div>
       <a class="button outline" href="#faqe=profili">Profili im</a></div>
-    <p class="clinic-notice">Version pilot. Përdor vetëm të dhëna fiktive.</p>
     <div class="directory-actions">
       <a class="button primary" href="#faqe=regjistrimi">Regjistro pacient</a>
       <a class="button outline" href="${agendaRoute(demoDay)}">Hap terminet</a>
@@ -1813,7 +1845,7 @@ function initializeClinic() {
   profile.href = '#faqe=profili';
   profile.textContent = t('Profili');
   globalNav.insertBefore(profile, document.querySelector('#show-queue'));
-  document.querySelector('.demo').textContent = t('Version pilot');
+  document.querySelector('.demo').remove();
   const banner = document.createElement('section');
   banner.className = 'clinic-sync';
   banner.hidden = true;
@@ -1825,7 +1857,7 @@ function initializeClinic() {
     banner.hidden = !clinic.error;
     banner.querySelector('p').textContent = clinic.error ?
       t(clinic.error.message) + ' ' + t('Ndryshimet e paruajtura janë ende në këtë skedë.') : '';
-    retry.disabled = [401, 403, 409].includes(clinic.error?.status);
+    retry.disabled = [400, 401, 403, 409, 413, 422].includes(clinic.error?.status);
     const status = document.querySelector('#save-status');
     if (status && status.textContent.trim() !== saveMessage()) {
       status.innerHTML = icon(clinic.error ? 'alert' : 'check') + escape(saveMessage());
@@ -1848,7 +1880,6 @@ function refreshLanguage() {
     const nav = document.querySelector('#global-nav');
     nav.querySelector('a').textContent = t('Paneli');
     nav.querySelector('a[href="#faqe=profili"]').textContent = t('Profili');
-    document.querySelector('.demo').textContent = t('Version pilot');
     document.querySelector('.clinic-sync button').textContent = t('Provo ruajtjen përsëri');
     window.dispatchEvent(new Event('clinic-save-state'));
   }
@@ -1864,6 +1895,7 @@ function refreshLanguage() {
     if (control.type === 'checkbox' || control.type === 'radio') control.checked = previous.checked;
     else control.value = previous.value;
     if (control.form?.id === 'exam-search' && control.value) control.dispatchEvent(new Event('input', { bubbles: true }));
+    if (control.form?.id === 'register-patient' && control.name === 'allergyStatus') control.dispatchEvent(new Event('change'));
   }
   for (const [index, element] of [...workspace.querySelectorAll('details')].entries()) {
     if (details[index] !== undefined) element.open = details[index];
@@ -1946,7 +1978,7 @@ function bindDiagnosis(form) {
     const matches = query ? codes.filter(([code, label]) =>
       [label, t(label)].some((name) => (code + ' ' + name).toLocaleLowerCase(language).includes(query))) : [];
     results.innerHTML = matches.map(([code, label]) => html`<button type="button" data-code="${code}"><strong>${code}</strong> ${escape(t(label))}</button>`).join('');
-    state.textContent = query && !matches.length ? t('Asnjë kod në katalogun demonstrues. Shkruaj diagnozën me tekst.') : '';
+    state.textContent = query && !matches.length ? t(clinicMode ? 'Nuk u gjet asnjë kod. Shkruaj diagnozën me tekst.' : 'Asnjë kod në katalogun demonstrues. Shkruaj diagnozën me tekst.') : '';
   }
   if (selected) state.textContent = t('Përzgjedhur:') + ' ' + search.value;
   else if (search.value) showMatches();
